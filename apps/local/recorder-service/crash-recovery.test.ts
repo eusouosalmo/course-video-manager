@@ -127,7 +127,7 @@ describe("a camera capture that ignores q", () => {
     const capture = windows.launch({
       tool: "ffmpeg",
       args: cameraCaptureArgs({
-        camera: "Cam Link 4K",
+        camera: "Iriun Webcam",
         mic: "Mic",
         relays: { preview: 1, writer: 2 },
       }),

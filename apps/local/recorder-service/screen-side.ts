@@ -23,7 +23,26 @@ import { watchPreview } from "./preview-watchdog";
  * (`refuseScreenlessScene`).
  */
 
-export const SCREEN_NAME = "DELL U2424H";
+/**
+ * The Landscape screen's EDID name. eusouosalmo's fork records the external
+ * monitor (terminal, browser); the notebook's panel is backstage (editor,
+ * teleprompter). "" would pick the notebook's panel instead: its EDID has no
+ * name (screens.ps1 prints it as a NUL), see `findLandscapeScreen`.
+ */
+export const SCREEN_NAME: string = "LF24T35";
+
+/** The Landscape screen: by EDID name, or the unnamed panel when `SCREEN_NAME` is "". */
+export const findLandscapeScreen = (screens: Screen[]) =>
+  SCREEN_NAME === ""
+    ? screens.find(
+        (s) =>
+          (s.name.replace(/\0/g, "").trim() === "" || s.name === "?") &&
+          !s.adapter.toLowerCase().includes(SPACEDESK_ADAPTER)
+      )
+    : findByName(screens, (s) => s.name, SCREEN_NAME);
+
+/** How the Landscape screen is named in messages. */
+const SCREEN_LABEL = SCREEN_NAME === "" ? "notebook screen" : SCREEN_NAME;
 /** A Short's screen, found by its display adapter: its monitor has no EDID name. */
 export const SPACEDESK_ADAPTER = "spacedesk";
 /**
@@ -212,7 +231,7 @@ export const createScreenSide = (o: {
       if (!current()) return;
       if (format === "landscape") {
         const screens = await listScreens(o.launch);
-        const found = findByName(screens, (s) => s.name, SCREEN_NAME);
+        const found = findLandscapeScreen(screens);
         if (found && current()) {
           if (found.width === 1920 && found.height === 1080) dell = found.index;
           startPreview(found);
@@ -238,15 +257,15 @@ export const createScreenSide = (o: {
   /** The DELL's output, at the size the recorder records it at. */
   const dellIndex = async () => {
     const screens = await listScreens(o.launch);
-    const screen = findByName(screens, (s) => s.name, SCREEN_NAME);
+    const screen = findLandscapeScreen(screens);
     if (!screen) {
       throw new Refusal(
-        `No screen named ${SCREEN_NAME}. Found: ${screens.map((s) => s.name).join(", ") || "none"}`
+        `No ${SCREEN_LABEL} found. Found: ${screens.map((s) => s.name).join(", ") || "none"}`
       );
     }
     if (screen.width !== 1920 || screen.height !== 1080) {
       throw new Refusal(
-        `The ${SCREEN_NAME} is ${screen.width}x${screen.height}; the recorder records it at 1920x1080.`
+        `The ${SCREEN_LABEL} is ${screen.width}x${screen.height}; the recorder records it at 1920x1080.`
       );
     }
     return screen.index;

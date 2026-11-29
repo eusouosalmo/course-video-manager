@@ -23,8 +23,8 @@ import { nowMs, toDate } from "@/packages/clock";
 
 setupClipServiceTests();
 
-const CAMERA = "Cam Link 4K";
-const MIC = "Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)";
+const CAMERA = "Iriun Webcam";
+const MIC = "Microfone (Wireless Microphone)";
 const DIR = "/mnt/d/recordings/2026-10-12 11111111";
 
 /** One `recording-started`, through the sequencer as the client feeds it. */

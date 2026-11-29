@@ -139,9 +139,9 @@ const answer = (
 };
 
 const DEVICE_LISTING = [
-  '[in#0 @ 000001] "Cam Link 4K" (video)',
+  '[in#0 @ 000001] "Iriun Webcam" (video)',
   '[in#0 @ 000001]   Alternative name "@device_pnp_\\\\?\\usb#vid_0fd9"',
-  '[in#0 @ 000001] "Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)" (audio)',
+  '[in#0 @ 000001] "Microfone (Wireless Microphone)" (audio)',
   "Error opening input file dummy.",
 ].join("\r\n");
 
@@ -382,7 +382,7 @@ export const fakeWindows = (
         stdout:
           "0\t0\t0\t2560\t1440\t\\\\.\\DISPLAY1\tLG HDR QHD\r\n" +
           (dell
-            ? `1\t2560\t0\t${dell.width}\t${dell.height}\t\\\\.\\DISPLAY2\tDELL U2424H\r\n`
+            ? `1\t2560\t0\t${dell.width}\t${dell.height}\t\\\\.\\DISPLAY2\tLF24T35\r\n`
             : "") +
           (spacedesk.awake
             ? `2\t1920\t0\t${spacedesk.width}\t${spacedesk.height}\t\\\\.\\DISPLAY11\t?\tspacedesk Graphics Adapter\r\n`

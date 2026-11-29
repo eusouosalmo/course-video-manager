@@ -236,7 +236,7 @@ describe("Go Live and End Stream", () => {
 
     if (Either.isRight(answer)) throw new Error("Go Live was let through");
     expect(answer.left.message).toBe(
-      "No screen named DELL U2424H. Found: LG HDR QHD"
+      "No screen named LF24T35. Found: LG HDR QHD"
     );
     expect(r.windows.launched.some(isStreamedWriter)).toBe(false);
     expect(r.windows.launched.some(isStream)).toBe(false);

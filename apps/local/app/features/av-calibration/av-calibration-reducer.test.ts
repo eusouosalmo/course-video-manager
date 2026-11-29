@@ -24,8 +24,8 @@ const calibration = (id: string): SavedAVCalibration => ({
   speechLufs: -27,
   truePeakDb: -9,
   thresholdDb: -43,
-  recorderMic: "Voicemeeter Out B1",
-  cameraDevice: "Cam Link 4K",
+  recorderMic: "Microfone (Wireless Microphone)",
+  cameraDevice: "Iriun Webcam",
   clapsFound: 5,
   clapSpreadMs: 8,
   micOffsetMs: 142,
@@ -96,12 +96,12 @@ describe("the AV Calibration page's session", () => {
       avCalibrationReducer,
       createInitialAVCalibrationState()
     );
-    t.send({ type: "meter-started", mic: "Voicemeeter Out B1" })
+    t.send({ type: "meter-started", mic: "Microfone (Wireless Microphone)" })
       .send({ type: "start-clicked" })
       .send({
         type: "calibration-started",
         calibrationId: "run-1",
-        mic: "Voicemeeter Out B1",
+        mic: "Microfone (Wireless Microphone)",
         // The camera took 4.2 s to open: the files' clock began before it.
         scriptStartSeconds: 4.2,
       });
@@ -152,7 +152,7 @@ describe("the AV Calibration page's session", () => {
       avCalibrationReducer,
       createInitialAVCalibrationState()
     );
-    t.send({ type: "meter-started", mic: "Voicemeeter Out B1" })
+    t.send({ type: "meter-started", mic: "Microfone (Wireless Microphone)" })
       .send({ type: "start-clicked" })
       .send({ type: "start-refused", message: CAM_LINK_IN_USE_TO_CALIBRATE });
     expect(t.getState().session).toEqual({ kind: "camera-busy" });
@@ -163,7 +163,7 @@ describe("the AV Calibration page's session", () => {
     t.resetExec().send({ type: "start-clicked" }).send({
       type: "calibration-started",
       calibrationId: "run-1",
-      mic: "Voicemeeter Out B1",
+      mic: "Microfone (Wireless Microphone)",
       scriptStartSeconds: 3.1,
     });
     expect(t.getEffects().map((e) => e.type)).toEqual(["start-calibration"]);
@@ -180,7 +180,7 @@ describe("the AV Calibration page's session", () => {
     );
     const notStarting =
       "Cam Link not starting: unplug and replug it, then press Retry.";
-    t.send({ type: "meter-started", mic: "Voicemeeter Out B1" })
+    t.send({ type: "meter-started", mic: "Microfone (Wireless Microphone)" })
       .send({ type: "start-clicked" })
       .send({ type: "start-refused", message: notStarting });
     expect(t.getState().session).toEqual({
@@ -200,12 +200,12 @@ describe("the AV Calibration page's session", () => {
       { audioS: 4.2 + 17.1, seen: true },
       { audioS: 4.2 + 18.6, seen: false },
     ];
-    t.send({ type: "meter-started", mic: "Voicemeeter Out B1" })
+    t.send({ type: "meter-started", mic: "Microfone (Wireless Microphone)" })
       .send({ type: "start-clicked" })
       .send({
         type: "calibration-started",
         calibrationId: "run-1",
-        mic: "Voicemeeter Out B1",
+        mic: "Microfone (Wireless Microphone)",
         scriptStartSeconds: 4.2,
       })
       .send(reading(4.2 + 1));

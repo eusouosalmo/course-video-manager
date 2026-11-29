@@ -445,7 +445,7 @@ const calibrated = (
     scriptVersion: 3,
     micFilePath: `/calibrations/${id}/mic.wav`,
     scriptFilePath: `/calibrations/${id}/calibration-script.json`,
-    cameraDevice: "Cam Link 4K",
+    cameraDevice: "Iriun Webcam",
     clapsFound: o.clapsFound === undefined ? 5 : o.clapsFound,
     clapSpreadMs: o.clapsFound === null ? null : 8,
     micOffsetMs: o.clapsFound === null ? null : 142,

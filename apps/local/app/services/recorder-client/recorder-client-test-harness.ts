@@ -94,7 +94,7 @@ export const freshCalibration: LastPassed = async () => {
       scriptVersion: 3,
       micFilePath: "/calibrations/ok/mic.wav",
       scriptFilePath: "/calibrations/ok/calibration-script.json",
-      cameraDevice: "Cam Link 4K",
+      cameraDevice: "Iriun Webcam",
       clapsFound: 5,
       clapSpreadMs: 8,
       micOffsetMs: 142,

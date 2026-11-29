@@ -97,11 +97,11 @@ describe("the level meter", () => {
 
     client.send({ type: "start-meter" });
     expect(await client.next("meter-started")).toMatchObject({
-      mic: "Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)",
+      mic: "Microfone (Wireless Microphone)",
     });
     const meter = windows.meter();
     expect(meter?.launch.args).toContain(
-      "audio=Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)"
+      "audio=Microfone (Wireless Microphone)"
     );
     // ebur128's lines, as ffmpeg 8.0.1 prints them, among others that are not readings.
     meter?.stderr(
@@ -175,7 +175,7 @@ describe("the level meter", () => {
     );
     const run = windows.meter()!;
     expect(run.launch.args).toContain("camera.mkv");
-    expect(run.launch.args).toContain("video=Cam Link 4K");
+    expect(run.launch.args).toContain("video=Iriun Webcam");
     const graph = run.launch.args.join(" ");
     // The recording's own stamping and mic timing, so the Mic Offset is the
     // recording's.
@@ -196,7 +196,7 @@ describe("the level meter", () => {
     expect(started.cameraFile).toBe(
       path.join(path.dirname(started.micFile), "camera.mkv")
     );
-    expect(started.camera).toBe("Cam Link 4K");
+    expect(started.camera).toBe("Iriun Webcam");
     expect(started.scriptStartSeconds).toBeGreaterThanOrEqual(4.6);
     expect(fs.existsSync(path.dirname(started.micFile))).toBe(true);
     expect(await client.next("meter-reading")).toMatchObject({ seconds: 4.6 });
@@ -222,9 +222,9 @@ describe("the level meter", () => {
     expect(await client.next("calibration-measured")).toEqual({
       type: "calibration-measured",
       calibrationId: started.calibrationId,
-      mic: "Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)",
+      mic: "Microfone (Wireless Microphone)",
       micFile: started.micFile,
-      camera: "Cam Link 4K",
+      camera: "Iriun Webcam",
       cameraFile: started.cameraFile,
       noiseFloorDb: -97.3,
       speechLufs: -27.4,
@@ -324,7 +324,7 @@ describe("the level meter", () => {
     );
     windows.meter()!.stderr(`${ebur128Line(3.4, -60, -60)}\r\n`);
     expect(await client.next("calibration-started")).toMatchObject({
-      camera: "Cam Link 4K",
+      camera: "Iriun Webcam",
     });
   });
 

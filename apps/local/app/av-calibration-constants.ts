@@ -140,18 +140,17 @@ export const judgeCalibration = (
  * on a soft, trailing syllable, so quiet tails are exercised. Then one loud
  * line, read as loudly as Matt gets when he is excited, for the peak check
  * (2: the loud line; 3: the claps; 4: shortened to about half: 5 s of
- * silence, one clap, two lines).
+ * silence, one clap, two lines; 5: the lines in pt-BR, eusouosalmo's fork).
  */
-export const SCRIPT_VERSION = 4;
+export const SCRIPT_VERSION = 5;
 
 export const SCRIPT_LINES = [
-  "Let's open up the editor and take a look at the code below.",
-  "This function takes a user, and hands back the name that should follow.",
+  "Bora abrir o editor e dar uma olhada no código aqui embaixo.",
+  "Essa função recebe um usuário e devolve o nome que vem em seguida.",
 ] as const;
 
 /** The loud line: read as loudly as Matt would when excited or animated. */
-export const LOUD_LINE =
-  "And there it is: it works! That is absolutely brilliant!";
+export const LOUD_LINE = "E olha aí: funcionou! Isso ficou bom demais!";
 
 /** Seconds of "get ready" before the silence. */
 export const COUNTDOWN_SECONDS = 3;
@@ -322,7 +321,7 @@ export const passesCurrentRules = (
  * The camera the recorder service records, as it finds it among the
  * DirectShow devices: the first whose name contains this (`findByName`).
  */
-export const RECORDER_CAMERA_NAME = "Cam Link 4K";
+export const RECORDER_CAMERA_NAME = "Iriun Webcam";
 
 /**
  * The latest AV Calibration that passes under today's rules
