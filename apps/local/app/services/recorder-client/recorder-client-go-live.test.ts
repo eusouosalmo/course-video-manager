@@ -235,9 +235,7 @@ describe("Go Live and End Stream", () => {
     const answer = await r.goLive();
 
     if (Either.isRight(answer)) throw new Error("Go Live was let through");
-    expect(answer.left.message).toBe(
-      "No screen named LF24T35. Found: LG HDR QHD"
-    );
+    expect(answer.left.message).toBe("No LF24T35 found. Found: LG HDR QHD");
     expect(r.windows.launched.some(isStreamedWriter)).toBe(false);
     expect(r.windows.launched.some(isStream)).toBe(false);
     expect(r.windows.cardServers).toHaveLength(0);
