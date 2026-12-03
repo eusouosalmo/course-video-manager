@@ -6,7 +6,9 @@ import { searchIconNames } from "@/packages/lucide-icons";
 import { renderThumbnailPngBase64 } from "@/features/diagrams/render-thumbnail";
 import {
   buildIconContent,
+  buildSceneContent,
   insertContentAtViewportCentre,
+  insertDrawingAsGroup,
   quantiseIconSize,
 } from "@/features/diagrams/insert-onto-canvas";
 import {
@@ -21,18 +23,20 @@ import {
   selectComponents,
   selectPage,
   selectRootActions,
-  type DiagramTarget,
   type PageKey,
 } from "./palette-reducer";
+import type { DiagramInsertTarget, DiagramTarget } from "./diagram-hits";
 import { paletteKeyCommand } from "./palette-shortcuts";
+import type { ThumbnailDiagramSource } from "@cvm/core/lib/thumbnail-diagram-sources";
+import { log } from "@/packages/log";
+import { after } from "@/packages/clock";
 
-export type {
-  ComponentSummary,
-  DiagramHit,
-  DiagramTarget,
-} from "./palette-reducer";
-
-export type PaletteHandlers = {
+/**
+ * The actions on the Diagram the editor edits. Only the playground has one:
+ * the thumbnail editor edits a Thumbnail Diagram (ADR 0060), and the palette
+ * leaves these rows out there.
+ */
+export type DiagramPaletteHandlers = {
   onPreserveSnapshot: () => void | Promise<void>;
   onRestoreToHead: () => void | Promise<void>;
   onCopyContents: () => void | Promise<void>;
@@ -40,12 +44,25 @@ export type PaletteHandlers = {
   onNewDiagram: () => void | Promise<void>;
   /** The same camera move the manual Cmd/Ctrl+0 shortcut runs. */
   onRecentreDiagram: () => void;
+};
+
+export type PaletteHandlers = {
+  /** Null in an editor with no Diagram of its own. */
+  diagram: DiagramPaletteHandlers | null;
   /**
    * Navigating away flushes the pending save first — see the call site. A
-   * snapshot hit is restored on the way, so the author arrives at the state
-   * they picked out of the results.
+   * snapshot hit is highlighted in the Snapshot Timeline, never restored.
    */
   onGoToDiagram: (target: DiagramTarget) => void | Promise<void>;
+  /** See `paletteKeyCommand`: where Cmd/Ctrl+K and +F are the palette's. */
+  keysFrom: "anywhere" | "canvas";
+  /**
+   * Told where each landed insert came from, in an editor whose drawing
+   * records its sources (a Thumbnail Diagram, ADR 0060); null in one that
+   * doesn't. With it, inserting a Diagram's head first pins the head as an
+   * unpreserved DiagramSnapshot, and that snapshot is the source.
+   */
+  onInsertSource: ((source: ThumbnailDiagramSource) => void) | null;
 };
 
 /**
@@ -72,7 +89,9 @@ export function usePalette(opts: {
     paletteReducer.Effect
   >(paletteReducer, createInitialPaletteState(), {
     "run-root-command": (_state, { command }) => {
-      const handlers = handlersRef.current;
+      const handlers = handlersRef.current.diagram;
+      // The row is absent without a Diagram, so this cannot be picked.
+      if (!handlers) return;
       const run = {
         "preserve-snapshot": handlers.onPreserveSnapshot,
         "restore-head": handlers.onRestoreToHead,
@@ -112,7 +131,15 @@ export function usePalette(opts: {
       void saveComponent(editorRef.current, name).then(dispatch);
     },
     "insert-component": (_state, { componentId }, dispatch) => {
-      void insertComponent(editorRef.current, componentId).then(dispatch);
+      void insertComponent(editorRef.current, componentId).then((outcome) => {
+        if (outcome.type === "component-inserted" && outcome.landed) {
+          handlersRef.current.onInsertSource?.({
+            kind: "diagram-component",
+            diagramComponentId: componentId,
+          });
+        }
+        dispatch(outcome);
+      });
     },
     "rename-component": (_state, { componentId, name }, dispatch) => {
       const body = new FormData();
@@ -157,29 +184,41 @@ export function usePalette(opts: {
         .catch(() => dispatch({ type: "components-list-failed" }));
     },
     "search-diagrams": (_state, { query, seq, delayMs }, dispatch) => {
-      const timer = setTimeout(() => {
+      const cancelTimer = after(delayMs, () => {
         void fetch(`/api/diagrams/search?q=${encodeURIComponent(query)}`)
           .then((res) => res.json())
           .then((data) => data.results ?? [])
           .catch(() => [])
           .then((hits) => dispatch({ type: "diagrams-found", seq, hits }));
-      }, delayMs);
-      return () => clearTimeout(timer);
+      });
+      return cancelTimer;
     },
     "wait-for-spinner": (_state, { delayMs }, dispatch) => {
-      const timer = setTimeout(
-        () => dispatch({ type: "spinner-delay-elapsed" }),
-        delayMs
+      const cancelTimer = after(delayMs, () =>
+        dispatch({ type: "spinner-delay-elapsed" })
       );
-      return () => clearTimeout(timer);
+      return cancelTimer;
     },
     "go-to-diagram": (_state, { target }, dispatch) => {
       void Promise.resolve(handlersRef.current.onGoToDiagram(target)).then(() =>
         dispatch({ type: "went-to-diagram" })
       );
     },
+    "insert-diagram": (_state, { target }, dispatch) => {
+      const onInsertSource = handlersRef.current.onInsertSource;
+      void insertDiagram(editorRef.current, target, {
+        pinHead: onInsertSource !== null,
+      }).then(({ outcome, source }) => {
+        if (outcome.type === "diagram-inserted" && outcome.landed && source) {
+          onInsertSource?.(source);
+        }
+        dispatch(outcome);
+      });
+    },
     "rename-diagram": (_state, { name }, dispatch) => {
-      void Promise.resolve(handlersRef.current.onRenameDiagram(name)).then(() =>
+      const handlers = handlersRef.current.diagram;
+      if (!handlers) return;
+      void Promise.resolve(handlers.onRenameDiagram(name)).then(() =>
         dispatch({ type: "diagram-renamed" })
       );
     },
@@ -208,6 +247,7 @@ export function usePalette(opts: {
         hasSelection: selected.length > 0,
         selectedIcon: singleSelectedIcon(selected),
         recentIcons: readRecentIcons(),
+        hostsDiagram: handlersRef.current.diagram !== null,
       });
     },
     [editorRef, dispatch]
@@ -225,15 +265,27 @@ export function usePalette(opts: {
   // --- Shortcuts -----------------------------------------------------------
   useEffect(() => {
     function onKeyDown(e: globalThis.KeyboardEvent) {
-      const command = paletteKeyCommand(e, { isOpen: state.open });
+      const container = editorRef.current?.getContainer();
+      const command = paletteKeyCommand(e, {
+        isOpen: state.open,
+        keysFrom: handlersRef.current.keysFrom,
+        canvasFocused:
+          !!container &&
+          e.target instanceof Node &&
+          container.contains(e.target),
+      });
       if (!command) return;
       e.preventDefault();
+      // Taken in the capture phase, before Global Search's own listener on
+      // the document sees the same Cmd/Ctrl+K.
+      e.stopPropagation();
       if (command.command === "close") dispatch({ type: "palette-dismissed" });
       else summon(command.page);
     }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [state.open, summon, dispatch]);
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, [state.open, summon, dispatch, editorRef]);
 
   // At `maxShapesPerPage`, `putContentOntoCurrentPage` bails SILENTLY — it
   // emits this event and returns. Without listening, an insert at the cap looks
@@ -350,8 +402,123 @@ async function insertComponent(
     // Logged as well as reported: the message names the likeliest cause, but
     // any throw out of the put lands here, so the real one has to stay
     // reachable from the console.
-    console.error("Component insert failed", error);
+    log.error("Component insert failed", error);
     return failed("incompatible");
+  }
+}
+
+type FetchedDrawing = {
+  scene: unknown;
+  /** What the drawing records as its source; null for an unpinned head. */
+  source: ThumbnailDiagramSource | null;
+};
+
+/**
+ * Fetches the drawing a hit points at: a DiagramSnapshot's, a Thumbnail's
+ * Thumbnail Diagram, or a Diagram's head. With `pinHead`, a head is first
+ * kept as an unpreserved DiagramSnapshot (content-hash deduped, off the
+ * Snapshot Timeline), and that snapshot is the source. Null on a failed
+ * request.
+ */
+async function fetchDrawing(
+  target: DiagramInsertTarget,
+  { pinHead }: { pinHead: boolean }
+): Promise<FetchedDrawing | null> {
+  const snapshotDrawing = (snapshot: { id: string; scene: unknown }) => ({
+    scene: snapshot.scene,
+    source: {
+      kind: "diagram-snapshot",
+      diagramSnapshotId: snapshot.id,
+    } satisfies ThumbnailDiagramSource,
+  });
+  switch (target.source) {
+    case "thumbnail-diagram": {
+      const res = await fetch(`/api/thumbnails/${target.thumbnailId}/diagram`);
+      if (!res.ok) return null;
+      return {
+        scene: (await res.json()).thumbnailDiagram,
+        source: { kind: "thumbnail-diagram", thumbnailId: target.thumbnailId },
+      };
+    }
+    case "snapshot":
+    case "current": {
+      if (target.snapshotId) {
+        const res = await fetch(`/api/diagram-snapshots/${target.snapshotId}`);
+        if (!res.ok) return null;
+        const { scene } = await res.json();
+        return snapshotDrawing({ id: target.snapshotId, scene });
+      }
+      if (pinHead) {
+        const res = await fetch(`/api/diagrams/${target.diagramId}/snapshots`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        if (!res.ok) return null;
+        return snapshotDrawing((await res.json()).snapshot);
+      }
+      const res = await fetch(`/api/diagrams/${target.diagramId}/head`);
+      if (!res.ok) return null;
+      return { scene: (await res.json()).headScene, source: null };
+    }
+  }
+}
+
+/**
+ * Fetches a hit's drawing (see `fetchDrawing`) and puts it onto the canvas
+ * whole: one group, scaled to fit, through the single insertion path.
+ * `source` is where the inserted drawing came from, when it records one.
+ */
+async function insertDiagram(
+  editor: Editor | null,
+  target: DiagramInsertTarget,
+  { pinHead }: { pinHead: boolean }
+): Promise<{
+  outcome: paletteReducer.Action;
+  source: ThumbnailDiagramSource | null;
+}> {
+  const failed = {
+    outcome: {
+      type: "diagram-insert-failed",
+      reason: "request-failed",
+    } satisfies paletteReducer.Action,
+    source: null,
+  };
+  if (!editor) {
+    return {
+      outcome: { type: "diagram-inserted", landed: false },
+      source: null,
+    };
+  }
+
+  let drawing: FetchedDrawing | null;
+  try {
+    drawing = await fetchDrawing(target, { pinHead });
+  } catch {
+    return failed;
+  }
+  if (!drawing) return failed;
+
+  const content = buildSceneContent(drawing.scene);
+  if (!content) {
+    return {
+      outcome: { type: "diagram-insert-failed", reason: "empty" },
+      source: null,
+    };
+  }
+  try {
+    return {
+      outcome: {
+        type: "diagram-inserted",
+        landed: insertDrawingAsGroup(editor, content),
+      },
+      source: drawing.source,
+    };
+  } catch (error) {
+    // Any throw out of the put (a scene tldraw can't migrate, say) lands
+    // here; logged so the real cause stays reachable from the console.
+    log.error("Diagram insert failed", error);
+    return failed;
   }
 }
 

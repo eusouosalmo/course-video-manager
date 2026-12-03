@@ -22,6 +22,7 @@ import { relaunchedBetween, streamFaults, type Sinks } from "./stream-faults";
 import { streamedLogs, type StreamedLogs } from "./stream-logs";
 import { hold, sleep, type Ctx } from "./takes";
 import { killMarked, sampleGpu, windowsGuard } from "./windows";
+import { after, every } from "@/packages/clock";
 
 /**
  * THE STREAMED RECORDING SESSION (#2455): Go Live on the real service and
@@ -68,15 +69,15 @@ const streamOf = (m: RecorderMessage) =>
 /** Switches through every scene in turn until stopped. */
 const cycleScenes = (ctx: Ctx) => {
   let k = 0;
-  const timer = setInterval(() => {
+  const stopTimer = every(SCENE_EVERY_MS, () => {
     k += 1;
     ctx.client.send({
       type: "switch-scene",
       scene: SCENES[k % SCENES.length]!,
     });
-  }, SCENE_EVERY_MS);
+  });
   return {
-    stop: () => clearInterval(timer),
+    stop: () => stopTimer(),
     switches: () => k,
   };
 };
@@ -112,11 +113,11 @@ const startSink = (ctx: Ctx, port: number, file: string) => {
     stderr: () => stderr,
     /** Gone by itself once the push ends, or killed after `ms`. */
     close: async (ms: number) => {
-      const timer = setTimeout(() => {
+      const cancelTimer = after(ms, () => {
         if (child.exitCode === null) child.kill("SIGKILL");
-      }, ms);
+      });
       await exited;
-      clearTimeout(timer);
+      cancelTimer();
     },
   };
 };
@@ -318,7 +319,7 @@ export const streamed = async (
     relaunchedBetween: (from: number, to: number) => boolean;
   }) => Promise<() => Promise<void>> = async () => async () => {}
 ) => {
-  ctx.log(`streamed: a ${seconds} s Live Stream, pushed to a local sink`);
+  ctx.logLine(`streamed: a ${seconds} s Live Stream, pushed to a local sink`);
   await sleep(2000);
   // Beside the footage, on WSL's disk: never a Windows drive.
   const sinkFile = (n: number) =>

@@ -15,6 +15,7 @@ import {
   type RunResult,
   type WriteSeed,
 } from "./cli-write-test-harness";
+import { readEnv } from "@/packages/env";
 
 // ===========================================================================
 // The local-only commands, refusing.
@@ -32,7 +33,7 @@ let run: (argv: ReadonlyArray<string>) => Promise<RunResult>;
 let videoFiles: ReturnType<typeof makeTempVideoFilesDir>;
 let s: WriteSeed;
 
-const previousMarker = process.env[LOCAL_MACHINE_ENV_KEY];
+const previousMarker = readEnv(LOCAL_MACHINE_ENV_KEY);
 
 beforeAll(async () => {
   const result = await createTestDb();
@@ -140,6 +141,17 @@ describe("on a box that is not the author's", () => {
     expect(result.exitCode).toBe(7);
     expect(failureOf(result)._tag).toBe("LocalOnlyCommandError");
     expect(failureOf(result).command).toBe("cvm short render");
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses cvm video export", async () => {
+    const result = await run(["video", "export", s.standaloneActiveId]);
+
+    expect(result.exitCode).toBe(7);
+    expect(failureOf(result)).toMatchObject({
+      _tag: "LocalOnlyCommandError",
+      command: "cvm video export",
+    });
     expect(result.stdout).toBe("");
   });
 

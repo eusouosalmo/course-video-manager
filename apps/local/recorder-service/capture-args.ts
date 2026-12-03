@@ -3,6 +3,13 @@ import {
   MOTION_KEY,
 } from "../app/packages/clap-detection/live";
 import { BT709, SCREEN_TO_NV12 } from "./colour";
+import {
+  CAM_DSHOW_FRAMERATE,
+  CAMERA_TO_GPU_FORMAT,
+  camLinkInput,
+} from "./camera-input";
+
+export { CAM_DSHOW_FRAMERATE };
 import { RAW_RELAY, teeWith } from "./relay-tee";
 
 /**
@@ -69,8 +76,6 @@ export const dshowFrameInterval = (rate: string): number => {
   const b = dec(d);
   return Number((b.num * a.den * 10_000_000n) / (a.num * b.den));
 };
-
-export const CAM_DSHOW_FRAMERATE = "29.97";
 
 /**
  * OBS's "Landscape Recording": NVENC H.264, CQP 23, p5 + hq, High, 2
@@ -302,29 +307,6 @@ const PREVIEW_HEAD = ["-hide_banner", "-nostats", "-loglevel", "level+warning"];
 const CAMERA_PREVIEW_GOP = 30;
 
 /**
- * How many bytes of frames DirectShow may hold for ffmpeg: 4K NV12 is 12.4 MB
- * a frame. The capture feeds every take, which must never drop one, so it
- * may hold about four seconds' worth.
- */
-const RTBUF = "1500M";
-
-/** The Cam Link 4K as DirectShow opens it, for recording and preview alike. */
-const camLinkInput = (camera: string) => [
-  "-f",
-  "dshow",
-  "-rtbufsize",
-  RTBUF,
-  "-video_size",
-  "3840x2160",
-  "-framerate",
-  CAM_DSHOW_FRAMERATE,
-  "-pixel_format",
-  "nv12",
-  "-i",
-  `video=${camera}`,
-];
-
-/**
  * The mic as DirectShow opens it (`MIC_NAME`, Voicemeeter Out B1), raw: no
  * filters, and a 20 ms device buffer keeps the stamp close to capture. The
  * recording and the level meter open it the same way, so the meter reads the
@@ -348,6 +330,7 @@ const CAMERA_RELAY_SIZE = "2560x1440";
 
 /** The picture both relays carry: camera.mkv's size, scaled on the GPU as the recording always scaled it. */
 const CAMERA_RELAY_PICTURE =
+  CAMERA_TO_GPU_FORMAT +
   "hwupload_cuda,scale_cuda=2560:1440:interp_algo=bicubic,hwdownload,format=nv12";
 
 /** Packets the preview relay may queue: a preview that falls behind drops frames instead of showing them late. */
@@ -617,7 +600,7 @@ export const calibrationCaptureArgs = (o: {
     ...micInput(o.mic),
     "-filter_complex",
     [
-      `${cameraOnClock(t0)},hwupload_cuda,scale_cuda=640:360,split[cam][camm]`,
+      `${cameraOnClock(t0)},${CAMERA_TO_GPU_FORMAT}hwupload_cuda,scale_cuda=640:360,split[cam][camm]`,
       `[camm]hwdownload,format=nv12,${MOTION_FILTERS.join(",")},metadata=mode=print:key=${MOTION_KEY},nullsink`,
       // framelog=info: ebur128 logs each 100 ms reading at info, not verbose.
       `${micOnClock(t0)},ebur128=framelog=info[mic]`,

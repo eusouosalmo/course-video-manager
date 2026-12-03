@@ -24,6 +24,7 @@ import {
   ingestRecorderEvent,
   unfinishedRecordingSessions,
 } from "./ingest.server";
+import { toDate } from "@/packages/clock";
 
 /**
  * The recorder client end to end, without hardware: the real recorder
@@ -83,7 +84,7 @@ export const freshCalibration: LastPassed = async () => {
     .insert(avCalibrations)
     .values({
       id: CALIBRATION.id,
-      createdAt: new Date(CALIBRATION.createdAtMs),
+      createdAt: toDate(CALIBRATION.createdAtMs),
       outcome: "passed",
       noiseFloorDb: -80,
       speechLufs: -27,
@@ -93,7 +94,7 @@ export const freshCalibration: LastPassed = async () => {
       scriptVersion: 3,
       micFilePath: "/calibrations/ok/mic.wav",
       scriptFilePath: "/calibrations/ok/calibration-script.json",
-      cameraDevice: "Cam Link 4K",
+      cameraDevice: "Iriun Webcam",
       clapsFound: 5,
       clapSpreadMs: 8,
       micOffsetMs: 142,

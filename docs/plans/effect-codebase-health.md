@@ -3,6 +3,8 @@
 Measured 2026-10-06 on `origin/main` (2795ec48) in a scratch worktree. Counts below
 come from real runs, not estimates. The plan is advisory-first: a rule only
 becomes an error once it is green and a documented coding standard says why.
+(For oxlint this was superseded by #2768: every rule is an error, with
+pre-existing violations in a shrink-only baseline.)
 
 ## Current state
 
@@ -88,7 +90,7 @@ test files.
 | missingEffectServiceDependency                                                                           | effect-tsgo | `DrizzleService` missing from `dependencies`                          | 24                          | n/a                           | Noise: provided at composition by design          |
 | strictBooleanExpressions (both tools)                                                                    | both        | non-boolean conditions                                                | 3580 / 709                  | huge                          | Not doing                                         |
 | asyncFunction, strictEffectProvide, effect-native globals (Date/Console/fetch/process.env/node builtins) | effect-tsgo | style choices toward Effect-native code                               | 1888, 531, ~800             | huge, mostly tests            | Not doing                                         |
-| no-unsafe-* family, no-unnecessary-type-assertion/condition                                              | oxlint TA   | `any` flow                                                            | 1502 (~70% tests), 227, 176 | large                         | Not doing now. Revisit once the `any` count falls |
+| no-unsafe-* family, no-unnecessary-type-assertion/condition                                              | oxlint TA   | `any` flow                                                            | 1502 (~70% tests), 227, 176 | large                         | Superseded (#2769): errors, ratcheted in baseline |
 
 `yield` without `*` and `Effect.orDie` turned out not to be problems: the
 missing-star rule has 0 hits, and `Effect.orDie` appears once.
@@ -220,6 +222,67 @@ The two promise rules ratchet per directory with `overrides`, for example once
 >   `features/course-view` 9, `features/video-editor` 11,
 >   `features/diagrams` 12, `components` 19, `features/video-posting` 22,
 >   `.tsx` routes 66 (139).
+> - **Per-directory pass 3 (2026-11-10): every directory at 12 or fewer
+>   promoted.** Re-measured on main at 124: `features/course-view` 8,
+>   `features/video-editor` 10, `features/diagrams` 11, `components` 16,
+>   `features/video-posting` 22, `.tsx` routes 57. Fixed and promoted the
+>   first three (29 hits). Fetcher submits and loads, revalidates and
+>   navigates `.catch` with a toast saying what failed; on the Diagram
+>   Playground, where toasts are off, the same message goes to the status
+>   line (`usePlaygroundStatus` or the reducer's `error-reported`). The
+>   rename field `EditableDiagramName` now takes a required `onRenameError`:
+>   the rail passes the status line; Playground Home, which has neither a
+>   status line nor toasts, logs it. Async click handlers (the divergence
+>   report's Copy, the autofill modal's Confirm, the timeline's Copy and
+>   Archive) became sync functions that handle their own rejection; a failed
+>   autofill Confirm now toasts and leaves the modal open instead of an
+>   unhandled rejection. The editor menu's Copy transcript and Copy YouTube
+>   chapters dropped their `void` and toast a denied clipboard. A clip's
+>   `play()` ignores the AbortError a pause causes and logs anything else,
+>   as `footage-layers-preview.tsx` already did. Fetches that already
+>   resolve to a fallback (`fetchSnapshotList`, `fetchMeta`, the
+>   suggestions' Script) take the same fallback on a rejection. Remaining:
+>   `components` 16, `features/video-posting` 22, `.tsx` routes 57 (95).
+>
+> **Superseded (2026-11-22, #2768):** oxlint no longer has a warning tier.
+> Every rule is an error, and the backlog override is gone: the remaining
+> promise hits (50 floating / 45 misused) and every other pre-existing
+> violation are counted per file in `lint-baseline.json`, which
+> `scripts/lint-ratchet.ts` keeps shrink-only. A fix needs no new override
+> or promotion; `--write` locks it in.
+>
+> - **Per-directory pass 4 (2026-11-24): `components` and
+>   `features/video-posting` cleared.** Re-measured on main at 95 (50
+>   floating / 45 misused), unchanged since pass 3: `components` 16,
+>   `features/video-posting` 22, `.tsx` routes 57. Fixed all 38 in the first
+>   two; `lint-baseline.json` no longer lists a promise rule in either. Every
+>   rejection now goes through one helper, `toastOnReject(promise,
+fallback)` in `components/ui/toast.tsx`, which shows the caught error
+>   with `toastError`. The eight modals that submitted with a fetcher and
+>   then closed (rename course and video, copy, move, purge exports, delete
+>   and edit a video file, add link) closed on a failed action too: a
+>   `fetcher.submit` resolves either way, and the failure went to the root
+>   ErrorBoundary. They now submit with `useActionSubmit`
+>   (`hooks/use-action-submit.ts`, over `lib/post-action.ts`, with a test). It
+>   POSTs, rejects with the action's own message on a non-2xx and
+>   revalidates on success. A modal closes only on success; on a failure it
+>   stays open and toasts the action's error. Copy no longer has the action
+>   redirect: it navigates to the new Video from the answer's `newVideoId`.
+>   Sidebar creates and archive, autosaves, the post page's thumbnail
+>   delete, the Thumbnails navigate and the clipboard copies hand their
+>   promise to `toastOnReject`. Before, the file preview's Copy swallowed a
+>   denied clipboard and the AI Hero device code's Copy said "copied" either
+>   way. Async handlers with their own `try`/`catch` (post, generate, short
+>   link) keep their body, and their sync wrapper passes the promise to
+>   `toastOnReject`, so one failure shows one toast. The SEO Regenerate
+>   buttons and the SEO auto-generate on the AI Hero and Skills Changelog
+>   pages used to drop or only log a failed generate; they now toast it, and
+>   so does the social caption's generate. The Markdown editor's Ctrl+S now
+>   saves even if the format action rejects, and toasts; before, a rejection
+>   skipped the save. Remaining: `.tsx` routes only, 57 (41 floating / 16
+>   misused): `_app.videos` 17, `_app.pitches` 11, `diagram-playground` 15
+>   (`$diagramId` 9, `_index` 6), `_app.courses` 5, `teleprompter` 3,
+>   `_app.api-tokens` 2, `_app.archived-courses` 2, `_app.shorts` 2.
 
 **Phase 3 — custom guards.** Add `scripts/check-effect-boundaries.sh` in the
 style of the existing guards.
@@ -320,11 +383,13 @@ style of the existing guards.
   rules, since Phase 4) → oxlint `--type-aware` → boundaries → guards →
   tests.
 - **Pre-commit:** the effect-tsc canary and `typecheck`, which carries the
-  Effect rules since Phase 4. The Phase-3 guard runs in staged mode. Type-aware oxlint stays
-  CI-only, which matches the split `check:response-body` already uses.
-- **Policy:** only rules backed by a standard (Phase 1 now, Phase 2 as each
-  reaches 0) are `error`. Everything else is `warning`, an invitation, as
-  `CLAUDE.md` says. A false positive gets
+  Effect rules since Phase 4. The Phase-3 guard runs in staged mode. Since
+  #2768, type-aware oxlint also runs on the staged files, through the lint
+  ratchet.
+- **Policy:** every oxlint rule is an error; violations that predate a rule
+  sit in the shrink-only `lint-baseline.json` (see `CLAUDE.md`). For the
+  Effect rules, only those backed by a standard are `error`; the rest are
+  warnings. A false positive gets
   `// @effect-diagnostics-next-line <rule>:off` with a reason.
 
 ## Risks
@@ -350,7 +415,8 @@ style of the existing guards.
 - No Effect-native rules (globalDate, globalConsole, processEnv, asyncFunction,
   nodeBuiltinImport) and no `strictBooleanExpressions` or `strictEffectProvide`.
   That is about 7000 hits of style.
-- No `no-unsafe-*` family until the `any` count falls.
+- ~~No `no-unsafe-*` family until the `any` count falls.~~ Superseded by
+  #2769: the family is on as errors, with older hits in `lint-baseline.json`.
 - No custom oxlint JS plugin for Effect. It is alpha and syntax-only, and the
   grep guards are enough.
 - No change to `missingEffectServiceDependency`: providing `DrizzleService` at

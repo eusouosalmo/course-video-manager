@@ -23,7 +23,7 @@ import type { LastPassedCalibration } from "../../app/av-calibration-constants";
 export const T0_MS = 1_760_000_000_000;
 
 /** The scripted Windows' mic, as the service finds it among its devices. */
-export const FAKE_MIC = "Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)";
+export const FAKE_MIC = "Microfone (Wireless Microphone)";
 
 /**
  * An AV Calibration that lets a Record through (ADR 0038): taken a day
@@ -34,7 +34,7 @@ export const CALIBRATION: LastPassedCalibration = {
   createdAtMs: T0_MS - 24 * 60 * 60 * 1000,
   thresholdDb: DEFAULT_SILENCE_THRESHOLD_DB,
   recorderMic: FAKE_MIC,
-  cameraDevice: "Cam Link 4K",
+  cameraDevice: "Iriun Webcam",
 };
 
 /** What a Record carries to be let through the gate. */

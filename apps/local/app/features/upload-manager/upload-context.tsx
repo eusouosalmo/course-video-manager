@@ -12,6 +12,7 @@ import {
   REMOVE_LOCAL_IMAGES_JOB_KIND,
   UPLOAD_IMAGES_JOB_KIND,
 } from "@/features/image-upload/image-upload-job";
+import { nowMs } from "@/packages/clock";
 
 export interface UploadContextType {
   /** Background Jobs the Sidecar runs (a Video export), as this tab sees them. */
@@ -52,6 +53,7 @@ export interface UploadContextType {
     body: string,
     description: string,
     slug: string,
+    visibility: "public" | "unlisted",
     dependsOn?: string
   ) => string;
   startSkillsChangelogUpload: (
@@ -148,7 +150,7 @@ export function useUploadActions(): UploadActions {
 
 export function UploadProvider({
   children,
-  clock = Date.now,
+  clock = nowMs,
 }: {
   children: React.ReactNode;
   /** "Now" for the ETA, so the ETA never reads a clock itself. */
@@ -197,12 +199,13 @@ export function UploadProvider({
       body: string,
       description: string,
       slug: string,
+      visibility: "public" | "unlisted",
       dependsOn?: string
     ) =>
       startJob({
         kind: "ai-hero",
         title,
-        params: { videoId, title, body, description, slug },
+        params: { videoId, title, body, description, slug, visibility },
         subject: { type: "video", id: videoId },
         attemptsSpent: 0,
         dependsOn: dependsOn ?? null,

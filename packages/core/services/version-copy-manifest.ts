@@ -15,8 +15,9 @@ import type { Database } from "./drizzle-service.server.js";
  * is decided here, and holds each decision to what the path really does.
  * copy-paths.round-trip.test.ts then holds every `copied` table to carrying
  * every column. A NEW PATH THAT COPIES A CLIP OR A VIDEO BELONGS HERE.
- * scripts/check-clip-inserts.sh (in check:static) fails any Clip insert outside
- * its allowlist, so a copy path can't skip this file unnoticed.
+ * The lint rule local/clip-inserts fails any Clip insert outside the allowed
+ * writers in its .oxlintrc.json override, so a copy path can't skip this file
+ * unnoticed.
  */
 
 export type CopyDecision = "copied" | { notCopied: string };
@@ -35,6 +36,10 @@ const NEVER_POSTED =
 const NEVER_QUEUED =
   "A Posting Queue entry records one time one Video row was queued to be " +
   "posted; like a Video Post, a copied Video has never been queued.";
+
+const OWN_WRITER_CHAT =
+  "A Writer Chat is the working conversation for one Video row, as it was " +
+  "when local storage kept it by Video id; a copied Video starts with none.";
 
 const SHARED_FOOTAGE =
   "A Recording Session is the CVM recorder's Footage: files on the author's " +
@@ -71,6 +76,7 @@ const VERSION_TABLES: Record<string, CopyDecision> = {
   clip_mockup_comment: "copied",
   thumbnail: "copied",
   video_post: { notCopied: NEVER_POSTED },
+  writer_chat: { notCopied: OWN_WRITER_CHAT },
   posting_queue_entry: { notCopied: NEVER_QUEUED },
   ...RECORDING_SESSION_TABLES,
 };
@@ -113,6 +119,7 @@ const TIMELINE_TABLES: Record<string, CopyDecision> = {
   clip_mockup_comment: { notCopied: NOT_THE_TIMELINE },
   thumbnail: { notCopied: NOT_THE_TIMELINE },
   video_post: { notCopied: NEVER_POSTED },
+  writer_chat: { notCopied: OWN_WRITER_CHAT },
   posting_queue_entry: { notCopied: NEVER_QUEUED },
   ...RECORDING_SESSION_TABLES,
 };
@@ -150,13 +157,9 @@ export const COPY_PATHS: Record<CopyPathName, CopyPath> = {
       clip_mockup: "copied",
       clip_mockup_chapter: "copied",
       clip_mockup_comment: "copied",
-      thumbnail: {
-        notCopied:
-          "Thumbnail PNG paths are keyed by the source Video's lineage " +
-          "(#1674) and this path neither rebases nor moves them, so verbatim " +
-          "rows would alias the source's files. A copy starts without one.",
-      },
+      thumbnail: "copied",
       video_post: { notCopied: NEVER_POSTED },
+      writer_chat: { notCopied: OWN_WRITER_CHAT },
       posting_queue_entry: { notCopied: NEVER_QUEUED },
       ...RECORDING_SESSION_TABLES,
     },

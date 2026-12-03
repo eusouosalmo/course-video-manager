@@ -38,7 +38,7 @@ describe("the camera capture (#2207)", () => {
     expect(args).toContain("audio=Mic");
     expect(args).not.toMatch(/h264_nvenc|libx264|mjpeg|aac/);
     expect(graphOf(capture())).toEqual([
-      "[0:v]hwupload_cuda,scale_cuda=2560:1440:interp_algo=bicubic,hwdownload,format=nv12,split[prev][rec]",
+      "[0:v]vflip,format=nv12,hwupload_cuda,scale_cuda=2560:1440:interp_algo=bicubic,hwdownload,format=nv12,split[prev][rec]",
       `${micAnchor()}[mic]`,
     ]);
     // Each relay drops and retries rather than wait: a consumer gone or

@@ -18,6 +18,8 @@ import {
   UnplugIcon,
   XCircleIcon,
 } from "lucide-react";
+import { after } from "@/packages/clock";
+import { toastOnReject } from "@/components/ui/toast";
 
 export function AiHeroConnectCard() {
   const [deviceFlow, setDeviceFlow] = useState<{
@@ -30,7 +32,7 @@ export function AiHeroConnectCard() {
   const [copied, setCopied] = useState(false);
   const revalidator = useRevalidator();
 
-  const startDeviceFlow = async () => {
+  const runDeviceFlow = async () => {
     setError(null);
     try {
       const res = await fetch("/api/auth/ai-hero/device-code", {
@@ -56,7 +58,10 @@ export function AiHeroConnectCard() {
         const pollData = await pollRes.json();
         if (pollRes.ok && pollData.success) {
           setDeviceFlow(null);
-          revalidator.revalidate();
+          toastOnReject(
+            revalidator.revalidate(),
+            "Connected, but failed to refresh the page"
+          );
         } else {
           setError(pollData.error || "Authorization failed");
         }
@@ -68,11 +73,19 @@ export function AiHeroConnectCard() {
     }
   };
 
+  const startDeviceFlow = () => {
+    toastOnReject(runDeviceFlow(), "Failed to connect to server");
+  };
+
   const copyUserCode = () => {
     if (deviceFlow) {
-      navigator.clipboard.writeText(deviceFlow.userCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      toastOnReject(
+        navigator.clipboard.writeText(deviceFlow.userCode).then(() => {
+          setCopied(true);
+          after(2000, () => setCopied(false));
+        }),
+        "Failed to copy the code"
+      );
     }
   };
 

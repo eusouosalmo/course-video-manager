@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { hasLocalStorage, useLocalStorage } from "@/hooks/use-local-storage";
-import { toast } from "@/components/ui/toast";
+import { toast, toastOnReject } from "@/components/ui/toast";
+
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,7 @@ import {
 import { marked } from "marked";
 import type { SectionWithWordCount } from "@/features/article-writer/types";
 import type { CourseStructure } from "@/components/video-context-panel";
+import { log } from "@/packages/log";
 
 const NEWSLETTER_STORAGE_KEY = (videoId: string) =>
   `newsletter-content-${videoId}`;
@@ -59,7 +61,7 @@ export const NewsletterPagePanel = (props: NewsletterPagePanelProps) => {
     return "";
   });
 
-  const handleGenerate = async () => {
+  const generate = async () => {
     setIsGenerating(true);
     try {
       const transcriptEnabled =
@@ -128,14 +130,18 @@ export const NewsletterPagePanel = (props: NewsletterPagePanelProps) => {
         setNewsletterContent(assistantText);
       }
     } catch (error) {
-      console.error("Failed to generate newsletter:", error);
+      log.error("Failed to generate newsletter:", error);
       toast.error("Failed to generate newsletter");
     } finally {
       setIsGenerating(false);
     }
   };
 
-  const handleCopyAndOpenKit = async () => {
+  const handleGenerate = () => {
+    toastOnReject(generate(), "Failed to generate newsletter");
+  };
+
+  const copyAndOpenKit = async () => {
     try {
       const html = await marked.parse(newsletterContent);
       const blob = new Blob([html], { type: "text/html" });
@@ -151,9 +157,13 @@ export const NewsletterPagePanel = (props: NewsletterPagePanelProps) => {
       toast("Newsletter copied as rich text");
       window.open(kitSequenceUrl, "_blank");
     } catch (error) {
-      console.error("Failed to copy as rich text:", error);
+      log.error("Failed to copy as rich text:", error);
       toast.error("Failed to copy newsletter");
     }
+  };
+
+  const handleCopyAndOpenKit = () => {
+    toastOnReject(copyAndOpenKit(), "Failed to copy newsletter");
   };
 
   return (

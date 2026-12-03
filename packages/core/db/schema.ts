@@ -22,6 +22,8 @@ import type { VideoFormat } from "../features/videos/video-format.js";
 import type { TranscriptionStatus } from "../features/videos/transcription-status.js";
 import type { ClipMockupVoiceStatus } from "../features/clip-mockups/voice-status.js";
 import type { ClipOrigin } from "../features/videos/clip-origin.js";
+import type { ThumbnailDiagramSource } from "../lib/thumbnail-diagram-sources.js";
+import type { ThumbnailDiagramDocument } from "../lib/thumbnail-diagram.js";
 import type {
   AgentSessionEntryKind,
   SkillCallVia,
@@ -194,6 +196,9 @@ export const lessons = createTable(
     priority: integer("priority").notNull().default(2),
     dependencies: text("dependencies").array(),
     authoringStatus: text("authoring_status"),
+    // An Optional Lesson: a learner may skip it and still finish the Course.
+    // It reaches course.json as `"optional": true`, and only when true.
+    optional: boolean("optional").notNull().default(false),
     createdAt: timestamp("created_at", {
       mode: "date",
       withTimezone: true,
@@ -305,6 +310,13 @@ export const videos = createTable(
     // filming. Internal like beats: copied into version snapshots but never
     // emitted into the shipped course.json.
     script: text("script"),
+    /**
+     * The YouTube Draft: the title and description typed on the Video's
+     * YouTube page, saved as they are typed. Null until first saved (the page
+     * then offers the Pitch's YouTube title). See migration 0054.
+     */
+    youtubeDraftTitle: text("youtube_draft_title"),
+    youtubeDraftDescription: text("youtube_draft_description"),
     archived: boolean("archived").notNull().default(false),
     format: text("format").notNull().default("landscape"),
     /**
@@ -1022,6 +1034,33 @@ export const videoPosts = createTable("video_post", {
 });
 
 /**
+ * A Writer Chat: the conversation with the writer for one field of a Video,
+ * in one mode, as the AI SDK's UI messages. Like the local-storage chats it
+ * replaces, it belongs to that Video row only and no copy carries it.
+ */
+export const writerChats = createTable(
+  "writer_chat",
+  {
+    videoId: varchar("video_id", { length: 255 })
+      .references(() => videos.id, { onDelete: "cascade" })
+      .notNull(),
+    /** The WriterFieldId: "video-body", "video-description", … */
+    fieldId: text("field_id").notNull(),
+    mode: text("mode").notNull(),
+    messages: jsonb("messages").$type<unknown[]>().notNull(),
+    updatedAt: timestamp("updated_at", {
+      mode: "date",
+      withTimezone: true,
+    })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.videoId, table.fieldId, table.mode] }),
+  ]
+);
+
+/**
  * A Posting Queue entry: one time a Short was added to the Posting Queue
  * (ADR 0057). Its state is one of POSTING_QUEUE_ENTRY_STATES
  * (features/posting-queue/slot-schedule.ts); Queued, Posting and Held are
@@ -1481,6 +1520,13 @@ export const clipTranscriptWordsRelations = relations(
   })
 );
 
+export const writerChatsRelations = relations(writerChats, ({ one }) => ({
+  video: one(videos, {
+    fields: [writerChats.videoId],
+    references: [videos.id],
+  }),
+}));
+
 export const videoPostsRelations = relations(videoPosts, ({ one }) => ({
   video: one(videos, {
     fields: [videoPosts.videoId],
@@ -1768,7 +1814,38 @@ export const thumbnails = createTable("thumbnail", {
     .notNull(),
   layers: jsonb("layers").notNull(),
   filePath: text("file_path"),
+  /**
+   * The Thumbnail Diagram: the drawing edited in place on the thumbnail page,
+   * a tldraw `document` in the same format as a Diagram's `headScene` (ADR
+   * 0060). Drawing only: the face is in `layers`. Null on a Thumbnail saved
+   * before Thumbnail Diagrams, which keeps its pasted diagram PNG layer.
+   */
+  thumbnailDiagram:
+    jsonb("thumbnail_diagram").$type<ThumbnailDiagramDocument>(),
+  /**
+   * The Thumbnail Diagram's text (`extractSceneText`), written with it, so
+   * diagram search finds it the way it finds a Diagram. Null with no drawing.
+   * No stored vector: the table is small, so search builds it per query.
+   */
+  diagramSearchText: text("diagram_search_text"),
+  /**
+   * Where the Thumbnail Diagram's inserted shapes came from, each once, in
+   * the order first recorded (ADR 0060). Only ever added to: see
+   * `mergeThumbnailDiagramSources`.
+   */
+  diagramSources: jsonb("diagram_sources")
+    .$type<ThumbnailDiagramSource[]>()
+    .notNull()
+    .default([]),
   selectedForUpload: boolean("selected_for_upload").notNull().default(false),
+  /**
+   * Set when the author deletes the Thumbnail: the row and its files stay so
+   * a recorded source keeps resolving (ADR 0060), but it leaves every list.
+   */
+  archivedAt: timestamp("archived_at", {
+    mode: "date",
+    withTimezone: true,
+  }),
   createdAt: timestamp("created_at", {
     mode: "date",
     withTimezone: true,

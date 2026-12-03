@@ -45,7 +45,7 @@ describe("the AV Calibration gate on the recorder service", () => {
     [
       "it was taken on another camera",
       { ...CALIBRATION, cameraDevice: "Elgato Facecam" },
-      'camera changed from "Elgato Facecam" to "Cam Link 4K"',
+      'camera changed from "Elgato Facecam" to "Iriun Webcam"',
     ],
   ])(
     "refuses Record and a Stream Deck Record when %s",

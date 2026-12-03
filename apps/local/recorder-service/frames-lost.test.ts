@@ -31,7 +31,7 @@ describe("where in the take frames were lost (#2227)", () => {
     lost.screenLine("[warning] -0.100000");
     // A dshow drop has no frame time: stamped with the clock's.
     lost.captureLine(
-      "[dshow @ 1] [warning] real-time buffer [Cam Link 4K] [video input] too full! frame dropped!"
+      "[dshow @ 1] [warning] real-time buffer [Iriun Webcam] [video input] too full! frame dropped!"
     );
     expect(lost.spans()).toEqual([
       { picture: "camera", from: 0.2, to: 1.2, frames: 13 },

@@ -59,6 +59,11 @@
       "file": "apps/local/app/services/ffmpeg-video-logger.ts",
       "count": 1,
       "reason": "Sync bridge from FFmpeg's plain onLog callback; the log write is synchronous, so runSync is exact (see the file comment)."
+    },
+    {
+      "file": "apps/local/scripts/local-api.ts",
+      "count": 1,
+      "reason": "Daemon entry point: mints the --mint token once at start-up, before the server listens."
     }
   ],
   "swallowed-catch": [

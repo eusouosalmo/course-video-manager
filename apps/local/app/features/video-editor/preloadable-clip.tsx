@@ -9,16 +9,14 @@ import {
   clipCompositePicture,
   clipLayers,
   clipPlaybackClock,
+  clipPlaybackFile,
   clipPlaybackUrl,
   clipSource,
   footageLayers,
 } from "@/packages/clip-source";
 import { CompositePlayback } from "./components/composite-playback";
-import {
-  BEAT_DURATION,
-  FINAL_VIDEO_PADDING,
-  PREVIEW_AUDIO_BOOST_DB,
-} from "./constants";
+import { BEAT_DURATION, FINAL_VIDEO_PADDING } from "./constants";
+import { clipPreviewGainDb } from "./preview-gain";
 import { useAudioBoost } from "./use-audio-boost";
 import type { RunningState } from "./video-state-reducer";
 import { OverlayPreview, type ClipOverlay } from "./overlay-preview";
@@ -27,6 +25,20 @@ import { FootageLayersPreview } from "./footage-layers-preview";
 import { footagePlaybackFrame } from "./footage-playback-frame";
 import { useStillsWaitForVideo } from "./components/queued-still";
 import { usePreloadableClipReducer } from "./hooks/use-preloadable-clip-reducer";
+import { log } from "@/packages/log";
+import { after } from "@/packages/clock";
+
+/**
+ * play() rejects when a pause or a new src interrupts it (AbortError); the
+ * next render plays it again, so nothing is lost. Anything else is a real
+ * failure, and is logged.
+ */
+const playVideo = (video: HTMLVideoElement) => {
+  video.play().catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    log.error("A Clip would not play", error);
+  });
+};
 
 const PRELOAD_PLAY_AMOUNT = 0.1;
 
@@ -54,6 +66,8 @@ export const PreloadableClip = (props: {
    * reachable Storage Root: shown in place of the player.
    */
   footageNotFound: FootageNotFound | undefined;
+  /** The gain (dB) its sound is played at (`preview-gain.ts`). */
+  gainDb: number;
 }) => {
   const ref = useRef<HTMLVideoElement>(null);
   // The overlay preview's own clip-relative playhead (`overlayTime`) mirrors
@@ -67,7 +81,7 @@ export const PreloadableClip = (props: {
     dispatch,
     reportPlayhead,
   } = usePreloadableClipReducer(ref, props.onPreloadComplete);
-  useAudioBoost(ref, PREVIEW_AUDIO_BOOST_DB);
+  useAudioBoost(ref, props.gainDb);
 
   // The `<video>` below is the playback clock: an OBS Clip's Footage, or a
   // CVM-recorder Clip's mic, which runs `clockOffset` behind the picture.
@@ -139,7 +153,7 @@ export const PreloadableClip = (props: {
 
     if (preloadState === "preloading" && props.aggressivePreload) {
       ref.current.muted = true;
-      ref.current.play();
+      playVideo(ref.current);
       return;
     }
 
@@ -151,7 +165,7 @@ export const PreloadableClip = (props: {
     }
 
     if (isPlaying) {
-      ref.current.play();
+      playVideo(ref.current);
     } else {
       ref.current.pause();
     }
@@ -353,6 +367,12 @@ export const PreloadableClipManager = (props: {
   overlaysByClipId: Map<string, ClipOverlay[]>;
   /** Clips whose Footage is on no reachable Storage Root, by database id. */
   footageNotFound: Record<string, FootageNotFound>;
+  /**
+   * The gain (dB) the preview adds to each Clip, by database id. A Clip not
+   * in it was added since the page loaded, and plays at the unmeasured gain
+   * for its file (`clipPreviewGainDb`).
+   */
+  previewGainDb: Record<string, number>;
 }) => {
   return (
     <div className="">
@@ -365,9 +385,9 @@ export const PreloadableClipManager = (props: {
           }
 
           if (clip.pauseType === "long") {
-            setTimeout(() => {
+            after(BEAT_DURATION * 1000, () => {
               props.onClipFinished();
-            }, BEAT_DURATION * 1000);
+            });
           } else {
             props.onClipFinished();
           }
@@ -400,6 +420,13 @@ export const PreloadableClipManager = (props: {
               }}
               onPreloadComplete={() => {}}
               footageNotFound={props.footageNotFound[clip.databaseId]}
+              gainDb={clipPreviewGainDb(
+                props.previewGainDb,
+                clip.databaseId,
+                clipPlaybackFile(
+                  clipSource(clip, { videoFormat: props.videoFormat })
+                )
+              )}
               scrubSeekTime={
                 isCurrentlyPlaying ? props.scrubSeekTime : undefined
               }

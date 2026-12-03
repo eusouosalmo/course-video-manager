@@ -64,8 +64,7 @@ fallback branch without anyone deciding it should — a new clip-service write
 event would skip the Draft guard. Without a `default`, adding a member breaks
 the lint until each switch says what to do with it.
 
-Enforced by type-aware oxlint (`typescript/switch-exhaustiveness-check`, an
-error in `.oxlintrc.json`).
+Enforced by type-aware oxlint (`typescript/switch-exhaustiveness-check`).
 
 ### Functions stay simple
 
@@ -86,25 +85,21 @@ fail with a tagged error instead (`Effect.fail(new XError(...))`), never with
 `throw`. The one exception is React Router's `throw data(..., { status })` in
 a loader or action, because that is how a route answers with an error status.
 
-Enforced by type-aware oxlint (`typescript/only-throw-error`, an error in
-`.oxlintrc.json` that allows `data()`).
+Enforced by type-aware oxlint (`typescript/only-throw-error`).
 
 ### Every promise is awaited, handled or marked void
 
 A promise nobody awaits loses its rejection: the failure turns into an
 unhandled rejection rather than an error the caller sees, and the work it
 started may still be running after the caller has moved on. Await it, or
-`.catch` it where it is made. When fire-and-forget really is the intent (a
-signal handler, a best-effort log line), write `void promise` with a comment
-saying why nothing waits on it. Do not hand an async function to a slot that
-expects a `void` callback either (an event listener, `forEach`), because
-nothing there awaits or catches what it returns.
+`.catch` it where it is made. When fire-and-forget is the intent (a
+signal handler, a best-effort log line), write `void promise`. Do not hand an
+async function to a slot that expects a `void` callback either (an event
+listener, `forEach`), because nothing there awaits or catches what it returns.
 
 Enforced by type-aware oxlint (`typescript/no-floating-promises` and
-`typescript/no-misused-promises`) as a ratchet. They are errors everywhere
-except the backlog listed in `.oxlintrc.json`'s `overrides` (`components`,
-`.tsx` routes and four `features/` directories), where they are warnings. A
-file you touch should leave review with fewer warnings than it had.
+`typescript/no-misused-promises`). Older hits are counted in
+`lint-baseline.json`, which only shrinks.
 
 ## Function signatures
 
@@ -127,10 +122,14 @@ The cost, from this repo: `makeLoader` took `ManagedRuntime<any, any>` with an
 unconstrained `R`, so a route asking for an unprovided service type-checked
 across all 111 route modules and the Animatic page 500ed on every load.
 
-An `any` survives review only when a third-party type is genuinely `any` at the
-boundary: cast once at the edge into a named type and keep it out of exported
-signatures. A new `any` needs a reason in the PR; a file you touch should leave
-review with fewer of them than it had.
+An assertion (`as`, `<T>x`, `x!`) is a hidden `any`: narrow instead.
+`as const` and `satisfies` pass. Narrow a third-party `any` once, at the edge. A
+helper that must cast is a generic whose type parameter is constrained, never a
+bare `<T>(v: unknown): T`.
+
+Enforced by oxlint, tests too: `local/no-unsafe-as`, `no-non-null-assertion`,
+`no-explicit-any`, `ban-ts-comment`, `no-unsafe-*`. Old hits sit in
+`lint-baseline.json`; a touched file should leave review with fewer.
 
 ## Course Versions
 
@@ -151,7 +150,7 @@ stranded writes that taught this: [`docs/DRAFT_GUARD.md`](./docs/DRAFT_GUARD.md)
 
 ### Every database client comes from a guarded factory
 
-Build a client through `DrizzleService`, `scriptPgClient()`/`scriptDrizzle()` (one-off scripts) or `test-utils/test-db.ts` (tests) — never `new Pool`/`new Client`/`drizzle(`/`postgres(` or a read of `process.env.DATABASE_URL` yourself, which skips the connection guard that stops a worktree writing to production; `scripts/check-db-clients.sh` fails anything else, and its allowlist does not grow.
+Build a client through `DrizzleService`, `scriptPgClient()`/`scriptDrizzle()` (one-off scripts) or `test-utils/test-db.ts` (tests), never by hand (`new Pool`, `drizzle(`, a read of `process.env.DATABASE_URL`): that skips the connection guard that stops a worktree writing to production. `local/db-clients` fails it in code, `scripts/check-db-clients.sh` in shell; neither allowlist grows.
 
 ## Background work
 
@@ -262,7 +261,7 @@ query param, and anything on a Video in a Lesson also carries `course`, `section
 `lesson` params, which `EntityMenuContent` fills in from the nearest `LessonPlaceProvider`.
 A page that shows a Course's Videos provides one. A new entity type
 gets its route in both functions and a test case beside them, which checks they stay inverses. Never hand-roll a URL or a clipboard item in a menu: `EntityMenuContent` (below) adds it,
-and `scripts/check-entity-links.sh` fails a clipboard write of a hand-built app URL or a raw `.id`.
+and `local/entity-links` fails a clipboard write of a hand-built app URL or a raw `.id`.
 
 ### Filters stay in sync with the entity
 
@@ -338,8 +337,7 @@ For optimistic UI on fetcher mutations, derive the optimistic value from
 `fetcher.formData` instead of mirroring it into `useState` + syncing back with
 `useEffect`. When the fetcher is in-flight, `fetcher.formData.get("value")`
 holds the pending value; when it settles, `formData` becomes `undefined` and the
-component falls back to the revalidated loader data. Example:
-`const optimistic = (fetcher.formData?.get("value") ?? loaderValue) as MyType;`.
+component falls back to the revalidated loader data.
 
 ## Keyboard shortcuts
 
@@ -369,7 +367,7 @@ counts and state-setting effects to a shrink-only allowlist. See
 Every duration shown to a person (a Video's length, a timecode, a
 YouTube chapter) goes through `formatDuration` in
 `app/lib/format-duration.ts`: `m:ss` under an hour, `h:mm:ss` from one.
-`scripts/check-duration-format.sh` fails a file that hand-rolls it (seconds
+`local/duration-format` fails a file that hand-rolls it (seconds
 `% 60` plus a two-digit `padStart`). The one exception is
 `formatRunningClock` beside it: the Live Timer's fixed-width `HH:MM:SS`
 clock. Rounded estimates (`~1h 5m`) keep their own wording.
@@ -379,8 +377,8 @@ clock. Rounded estimates (`~1h 5m`) keep their own wording.
 Every toast comes from `@/components/ui/toast`, never straight from
 `sonner`. That module clamps a toast's text to four lines with a "Show more"
 toggle and gives every error toast a "Copy" action, so a huge server
-error stays readable and pasteable. Show a caught error with `toastError(error, fallback)`. `scripts/check-toast-import.sh`
-fails any other file that imports `sonner`.
+error stays readable and pasteable. Show a caught error with `toastError(error, fallback)`. Lint (`no-restricted-imports`) fails
+any other file that imports `sonner`.
 
 ## Interface design
 
@@ -392,11 +390,20 @@ Avoid shallow modules: large interface with many methods that just pass through
 to thin implementation. When designing, ask: can I reduce the number of methods?
 Can I simplify the parameters? Can I hide more complexity inside?
 
+### Global APIs have one owner
+
+`process.env`, `fetch`, `Date`, timers, `Math.random`, `console` and
+`localStorage` fail lint outside the owner each error names.
+
 ### Design for testability
 
 1. **Accept dependencies, don't create them** — pass external dependencies in rather than constructing them internally.
 2. **Return results, don't produce side effects** — a function that returns a value is easier to test than one that mutates state.
 3. **Small surface area** — fewer methods = fewer tests needed, fewer params = simpler test setup.
+
+## Comments
+
+Only entry-point interface JSDoc (`local/no-comments`). ADRs hold decisions.
 
 ## Testing
 

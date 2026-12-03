@@ -11,6 +11,8 @@ import {
   setThumbnailOnBroadcast,
 } from "@/services/new-broadcast.server";
 import { useFakeYouTube, youtube } from "@/test-utils/fake-youtube-live";
+import { readEnv } from "@/packages/env";
+import { toDate } from "@/packages/clock";
 
 /**
  * **New Broadcast** on the app server, as its route runs it: YouTube faked
@@ -61,7 +63,7 @@ const create = (
   runWithFakeYouTube(
     createNewBroadcast({
       settings,
-      submittedAt: new Date("2026-11-04T10:00:00Z"),
+      submittedAt: toDate("2026-11-04T10:00:00Z"),
       envPath,
       thumbnail,
     })
@@ -69,7 +71,7 @@ const create = (
 
 /** A throwaway Storage Root, where the thumbnail creator saves images. */
 const storageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "storage-root-"));
-const previousRoots = process.env.STORAGE_ROOTS;
+const previousRoots = readEnv("STORAGE_ROOTS");
 beforeAll(() => {
   process.env.STORAGE_ROOTS = storageRoot;
 });
@@ -306,6 +308,27 @@ describe("a picked Broadcast's thumbnail, set later", () => {
     );
 
     expect(answer).toMatchObject({ status: "failed" });
+    expect(youtube.requests).toEqual([]);
+  });
+
+  it("answers failed, calling nothing, for an archived thumbnail", async () => {
+    await storeGrant();
+    const thumbnail = await storeThumbnail(thumbnailFile("png-bytes"));
+    await runWithFakeYouTube(
+      Effect.gen(function* () {
+        const thumbnails = yield* ThumbnailOperationsService;
+        yield* thumbnails.archiveThumbnail(thumbnail.thumbnailId);
+      })
+    );
+
+    const answer = await runWithFakeYouTube(
+      setThumbnailOnBroadcast({ broadcastId: "picked-one", ...thumbnail })
+    );
+
+    expect(answer).toEqual({
+      status: "failed",
+      reason: "the thumbnail was deleted: pick another.",
+    });
     expect(youtube.requests).toEqual([]);
   });
 

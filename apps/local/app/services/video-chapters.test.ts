@@ -5,11 +5,20 @@ import {
   toYouTubeChapters,
   type ChapterTimelineItem,
 } from "./video-chapters";
+import {
+  exportedClipSecondsIn,
+  LONG_PAUSE_DURATION_IN_SECONDS,
+} from "./export-duration-check";
+import { obsClipRow, recorderClipRow } from "@/test-utils/source-clip-rows";
 
-const clip = (order: string, duration: number) => ({
+const clip = (
+  order: string,
+  duration: number,
+  pauseType: string | null = "none"
+) => ({ ...obsClipRow(duration), order, pauseType });
+const recorderClip = (order: string, duration: number) => ({
+  ...recorderClipRow(duration),
   order,
-  sourceStartTime: 0,
-  sourceEndTime: duration,
 });
 const chapter = (order: string, name: string) => ({ order, name });
 
@@ -99,6 +108,61 @@ describe("buildVideoChaptersFromRows", () => {
       { title: "Intro", startTime: 0 },
       { title: "Middle", startTime: 10 },
     ]);
+  });
+
+  // The export appends LONG_PAUSE_DURATION_IN_SECONDS (0.18 s) to every Clip
+  // whose Pause Type is "long", so the Chapters after it start that much later
+  // in the exported file. Ten long Pauses would otherwise put a Chapter 1.8 s
+  // early.
+  it("counts the long Pause the export adds to a Clip, as the export does", () => {
+    const longPauses = Array.from({ length: 10 }, (_, i) =>
+      clip(`a${i}`, 1, "long")
+    );
+    const result = buildVideoChaptersFromRows(
+      [...longPauses, clip("b1", 5)],
+      [chapter("b0", "After the pauses")]
+    );
+    // 10 × (1 + 0.18) = 11.8 → 11, where source time alone says 10.
+    expect(result).toEqual([
+      { title: "Intro", startTime: 0 },
+      { title: "After the pauses", startTime: 11 },
+    ]);
+  });
+
+  it("times a Video exported Clip by Clip in whole 60 fps frames: 120 × 1.005 s Clips (61 frames each) end at 122 s, not 120.6 s", () => {
+    const clips = Array.from({ length: 120 }, (_, i) =>
+      recorderClip(`a${String(i).padStart(3, "0")}`, 1.005)
+    );
+    const result = buildVideoChaptersFromRows(
+      [...clips, recorderClip("b1", 5)],
+      [chapter("b0", "After 120 Clips")]
+    );
+    expect(result).toEqual([
+      { title: "Intro", startTime: 0 },
+      { title: "After 120 Clips", startTime: 122 },
+    ]);
+  });
+
+  it("adds nothing for any Pause Type but long", () => {
+    const result = buildVideoChaptersFromRows(
+      [clip("a0", 10, null), clip("a1", 10, "short"), clip("a3", 5)],
+      [chapter("a2", "Third")]
+    );
+    expect(result).toEqual([
+      { title: "Intro", startTime: 0 },
+      { title: "Third", startTime: 20 },
+    ]);
+  });
+});
+
+describe("exportedClipSecondsIn", () => {
+  it("is the source span, plus the long Pause for a long-Pause Clip", () => {
+    const span = { ...obsClipRow(10), sourceStartTime: 3 };
+    const plain = { ...span, pauseType: "none" };
+    const paused = { ...span, pauseType: "long" };
+    const secondsOf = exportedClipSecondsIn([plain, paused]);
+    expect(secondsOf(plain)).toBe(7);
+    expect(secondsOf(paused)).toBeCloseTo(7 + LONG_PAUSE_DURATION_IN_SECONDS);
   });
 });
 

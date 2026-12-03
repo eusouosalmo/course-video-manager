@@ -36,6 +36,8 @@ import {
   POSTING_QUEUE_TICK_MS,
   postingQueueTickIn,
 } from "./posting-queue-tick";
+import { readEnv } from "@/packages/env";
+import { now } from "@/packages/clock";
 
 /**
  * The sidecar's entry point (`pnpm dev` runs it as `dev:sidecar`, `pnpm start`
@@ -56,7 +58,7 @@ import {
  */
 
 const say = (message: string) =>
-  process.stdout.write(`${new Date().toISOString()} [sidecar] ${message}\n`);
+  process.stdout.write(`${now().toISOString()} [sidecar] ${message}\n`);
 
 /** The checkout this file belongs to — its `.env`, `.data/` and git SHA. */
 const CHECKOUT = path.resolve(import.meta.dirname, "../../..");
@@ -112,7 +114,7 @@ const main = async (): Promise<void> => {
   // Everything the run needs is read here, before any work starts.
   const socket = sidecarSocketPath();
   const logDir =
-    process.env.CVM_SIDECAR_LOG_DIR ||
+    readEnv("CVM_SIDECAR_LOG_DIR") ||
     path.join(CHECKOUT, ".data", "logs", "jobs");
   fs.mkdirSync(path.dirname(socket), { recursive: true });
   fs.mkdirSync(logDir, { recursive: true });

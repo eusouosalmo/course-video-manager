@@ -47,6 +47,7 @@ import {
 } from "@/packages/course-json";
 import { eq } from "drizzle-orm";
 import { EXPORT_HASH_RENAME_MARKER } from "./export-hash-rename";
+import { nowMs, toDate } from "@/packages/clock";
 
 export let testDb: TestDb;
 let finishedVideosDir: string;
@@ -109,7 +110,7 @@ export const setupUploads = async (opts?: {
   await testDb.insert(dropboxAuth).values({
     accessToken: FAKE_ACCESS_TOKEN,
     refreshToken: "fake-refresh-token",
-    expiresAt: new Date(Date.now() + 3600 * 1000),
+    expiresAt: toDate(nowMs() + 3600 * 1000),
   });
 
   const drizzleLayer = Layer.succeed(DrizzleService, testDb as any);
@@ -313,7 +314,25 @@ export const setupUploads = async (opts?: {
       .where(eq(videosTable.id, videoId));
   };
 
-  return { course, version, videos, run, commit, sync, unfilm, refilm };
+  /**
+   * Make a seeded Video's Lesson a Text Lesson: take its Clips away and keep
+   * its `body`. The Lesson then ships as `type: "text"` and adds no .mp4.
+   */
+  const unclip = async (videoId: string) => {
+    await testDb.delete(clipsTable).where(eq(clipsTable.videoId, videoId));
+  };
+
+  return {
+    course,
+    version,
+    videos,
+    run,
+    commit,
+    sync,
+    unfilm,
+    refilm,
+    unclip,
+  };
 };
 
 /** A Lesson as the published `course.json` carries it. */

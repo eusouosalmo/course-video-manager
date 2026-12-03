@@ -17,7 +17,7 @@ import {
   requireEveryRootOnline,
 } from "@/packages/storage/server";
 import { removeUnderBestEffort } from "./remove-best-effort";
-import { installLocationRepoRoot } from "./repo-env";
+import { installLocationRepoRoot, readEnv } from "@/packages/env";
 import { readStorageRootsSync } from "./storage-roots";
 
 /**
@@ -71,7 +71,6 @@ export class InvalidVideoFilePathError extends Data.TaggedError(
 /** Walk up from `start` until a directory containing package.json is found. */
 function findPackageRoot(start: string): string | undefined {
   let dir = start;
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     if (existsSync(path.join(dir, "package.json"))) return dir;
     const parent = path.dirname(dir);
@@ -101,7 +100,7 @@ export function getVideoFilesBaseDir(): string {
  * from arbitrary directories.
  */
 export function legacyVideoFilesStores(): string[] {
-  const fromEnv = process.env.VIDEO_FILES_DIR;
+  const fromEnv = readEnv("VIDEO_FILES_DIR");
   if (fromEnv != null && fromEnv !== "") return [fromEnv];
   const appRoot = findPackageRoot(path.dirname(fileURLToPath(import.meta.url)));
   if (appRoot === undefined) return [];

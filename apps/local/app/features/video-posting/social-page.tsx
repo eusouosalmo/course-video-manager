@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { hasLocalStorage, useLocalStorage } from "@/hooks/use-local-storage";
-import { toast } from "@/components/ui/toast";
+import { useState } from "react";
+import { useLocalStorage } from "@/hooks/use-local-storage";
+import { toast, toastError, toastOnReject } from "@/components/ui/toast";
+
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
 import { Loader2Icon, SparklesIcon, LinkIcon } from "lucide-react";
 import type { SectionWithWordCount } from "@/features/article-writer/types";
 import type { CourseStructure } from "@/components/video-context-panel";
+import { log } from "@/packages/log";
 
 const SOCIAL_CAPTION_STORAGE_KEY = (videoId: string) =>
   `social-caption-${videoId}`;
@@ -29,6 +31,8 @@ export interface SocialPagePanelProps {
   includeTranscript: boolean;
   includeCourseStructure: boolean;
   courseStructure: CourseStructure | null;
+  /** The YouTube Draft's title; null when the YouTube page never saved one. */
+  youtubeTitle: string | null;
 }
 
 export const SocialPagePanel = (props: SocialPagePanelProps) => {
@@ -41,6 +45,7 @@ export const SocialPagePanel = (props: SocialPagePanelProps) => {
     includeCourseStructure,
     courseStructure,
   } = props;
+  const videoTitle = props.youtubeTitle || "Untitled";
 
   const [socialCaption, setSocialCaption] = useLocalStorage(
     SOCIAL_CAPTION_STORAGE_KEY(videoId)
@@ -51,7 +56,7 @@ export const SocialPagePanel = (props: SocialPagePanelProps) => {
   const [confirmOverwriteCaption, setConfirmOverwriteCaption] = useState(false);
   const [pendingGeneratedCaption, setPendingGeneratedCaption] = useState("");
 
-  const handleGenerateCaption = async () => {
+  const generateCaption = async () => {
     setIsGeneratingCaption(true);
     try {
       const transcriptEnabled =
@@ -86,10 +91,15 @@ export const SocialPagePanel = (props: SocialPagePanelProps) => {
         setSocialCaption(generatedText);
       }
     } catch (error) {
-      console.error("Failed to generate caption:", error);
+      log.error("Failed to generate caption:", error);
+      toastError(error, "Failed to generate caption");
     } finally {
       setIsGeneratingCaption(false);
     }
+  };
+
+  const handleGenerateCaption = () => {
+    toastOnReject(generateCaption(), "Failed to generate caption");
   };
 
   const handleConfirmOverwriteCaption = () => {
@@ -103,24 +113,12 @@ export const SocialPagePanel = (props: SocialPagePanelProps) => {
     setPendingGeneratedCaption("");
   };
 
-  // Read the video title from localStorage (set by the YouTube tab)
-  const [videoTitle, setVideoTitle] = useState("");
-  useEffect(() => {
-    if (hasLocalStorage()) {
-      setVideoTitle(
-        localStorage.getItem(`post-title-${videoId}`) || "Untitled"
-      );
-    }
-  }, [videoId]);
-
   // Short link creation state
   const [creatingShortLink, setCreatingShortLink] = useState<string | null>(
     null
   );
 
-  const handleCreateShortLink = async (
-    platform: "Newsletter" | "X" | "LinkedIn"
-  ) => {
+  const createShortLink = async (platform: "Newsletter" | "X" | "LinkedIn") => {
     setCreatingShortLink(platform);
     try {
       const response = await fetch("/api/shortlinks/find-or-create", {
@@ -143,7 +141,7 @@ export const SocialPagePanel = (props: SocialPagePanelProps) => {
         description: `${platform} short link copied to clipboard: ${shortLinkUrl}`,
       });
     } catch (error) {
-      console.error("Failed to create short link:", error);
+      log.error("Failed to create short link:", error);
       toast.error("Failed to create short link", {
         description:
           error instanceof Error ? error.message : "An error occurred",
@@ -151,6 +149,10 @@ export const SocialPagePanel = (props: SocialPagePanelProps) => {
     } finally {
       setCreatingShortLink(null);
     }
+  };
+
+  const handleCreateShortLink = (platform: "Newsletter" | "X" | "LinkedIn") => {
+    toastOnReject(createShortLink(platform), "Failed to create short link");
   };
 
   return (

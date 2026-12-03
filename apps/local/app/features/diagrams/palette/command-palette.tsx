@@ -19,14 +19,14 @@ import { cn } from "@/lib/utils";
 import { IconGlyph } from "./icon-glyph";
 import { ComponentCard, DiagramCard } from "./result-cards";
 import { GROUP_ORDER, PAGE_META, type PaletteGroup } from "./palette-model";
-import { usePalette } from "./use-palette";
-import { usePaletteHandlers, type PaletteWiring } from "./use-palette-handlers";
+import { diagramHitKey } from "./diagram-hits";
+import { usePalette, type PaletteHandlers } from "./use-palette";
 import { useGridNav } from "./use-grid-nav";
 import "./command-palette.css";
 
 /**
- * The Cmd+K command palette, mounted inside the Active Diagram window's canvas
- * box — and nowhere else. It is invisible until summoned, which is what lets it
+ * The Cmd+K command palette, mounted by the shared Diagram Editor
+ * (`diagram-editor.tsx`) over its canvas. It is invisible until summoned, which is what lets it
  * coexist with ADR 0004's requirement that "every pixel of chrome must
  * disappear" in tldraw Focus Mode. Cmd+F summons it too, straight onto the
  * diagram search — see `palette-shortcuts`.
@@ -34,17 +34,17 @@ import "./command-palette.css";
  * There is deliberately NO on-canvas affordance pointing at Cmd+K. The grouped
  * root list is itself the discovery surface, once the palette is open.
  *
- * The route hands over the handlers its own chrome already uses and knows
- * nothing else about the palette — the mirror layer lives in
- * `usePaletteHandlers`, next to the palette rather than next to the canvas.
+ * The host hands over the handlers its own chrome already uses and knows
+ * nothing else about the palette — the playground's mirror layer is
+ * `usePlaygroundPaletteHandlers`.
  */
 export function CommandPalette({
   editorRef,
-  ...wiring
-}: PaletteWiring & {
+  handlers,
+}: {
   editorRef: React.RefObject<Editor | null>;
+  handlers: PaletteHandlers;
 }) {
-  const handlers = usePaletteHandlers(wiring);
   const state = usePalette({ editorRef, handlers });
   const listRef = useRef<HTMLDivElement | null>(null);
   const { title, placeholder, columns } = PAGE_META[state.page];
@@ -108,6 +108,15 @@ export function CommandPalette({
       <DialogContent
         showCloseButton={false}
         onEscapeKeyDown={blockRadixEscape}
+        // Back to the canvas, not the page: Cmd/Ctrl+K summons it again, and
+        // on a page that shares the key with Global Search it is the canvas's
+        // focus that says which one (`paletteKeyCommand`).
+        onCloseAutoFocus={(e) => {
+          const editor = editorRef.current;
+          if (!editor) return;
+          e.preventDefault();
+          editor.getContainer().focus();
+        }}
         // `sm:max-w-xl`, not `max-w-xl`: the shared DialogContent base carries
         // `sm:max-w-lg`, and twMerge keeps a `sm:`-prefixed rule over an
         // unprefixed one — so a bare `max-w-xl` would be silently overridden at
@@ -305,7 +314,7 @@ export function CommandPalette({
               </CommandGroup>
             )}
 
-            {state.page === "diagrams" && (
+            {(state.page === "diagrams" || state.page === "insertDiagram") && (
               <CommandGroup
                 heading={
                   state.searching
@@ -324,7 +333,7 @@ export function CommandPalette({
                   </p>
                 )}
                 {state.diagramHits.map((hit) => {
-                  const key = hit.snapshotId ?? `${hit.diagramId}:current`;
+                  const key = diagramHitKey(hit);
                   return (
                     <CommandItem
                       key={key}
@@ -383,7 +392,9 @@ export function CommandPalette({
 
           <div className="flex items-center gap-3 border-t border-zinc-700 px-3 py-1.5 text-[10px] text-zinc-500">
             <span>↑↓{columns ? "←→" : ""} navigate</span>
-            <span>⏎ select</span>
+            <span>
+              ⏎ {state.page === "insertDiagram" ? "insert" : "select"}
+            </span>
             <span>{state.nav.stack.length > 1 ? "esc back" : "esc close"}</span>
           </div>
         </Command>

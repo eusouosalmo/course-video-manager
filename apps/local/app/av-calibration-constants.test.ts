@@ -131,13 +131,13 @@ describe("the script", () => {
 });
 
 const AT = Date.UTC(2026, 9, 12, 9);
-const MIC = "Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)";
+const MIC = "Microfone (Wireless Microphone)";
 const lastPassed: LastPassedCalibration = {
   id: "c1",
   createdAtMs: AT,
   thresholdDb: -43,
   recorderMic: MIC,
-  cameraDevice: "Cam Link 4K",
+  cameraDevice: "Iriun Webcam",
 };
 
 describe("whether a Recorder may start (the gate)", () => {
@@ -148,13 +148,13 @@ describe("whether a Recorder may start (the gate)", () => {
     [
       "a minute old, on the same pair",
       lastPassed,
-      { recorderMic: MIC, camera: "Cam Link 4K" },
+      { recorderMic: MIC, camera: "Iriun Webcam" },
       AT + 60_000,
       null,
     ],
     [
       "the editor names the camera as the recorder is configured to find it",
-      { ...lastPassed, cameraDevice: "Elgato Cam Link 4K" },
+      { ...lastPassed, cameraDevice: "Elgato Iriun Webcam" },
       { camera: RECORDER_CAMERA_NAME },
       AT,
       null,
@@ -193,7 +193,7 @@ describe("whether a Recorder may start (the gate)", () => {
       {
         kind: "device-changed",
         device: "camera",
-        from: "Cam Link 4K",
+        from: "Iriun Webcam",
         to: "Elgato Facecam",
       },
     ],
@@ -215,11 +215,11 @@ describe("whether a Recorder may start (the gate)", () => {
       describeCalibrationRefusal({
         kind: "device-changed",
         device: "camera",
-        from: "Cam Link 4K",
+        from: "Iriun Webcam",
         to: "Elgato Facecam",
       })
     ).toBe(
-      'Recording needs a fresh AV Calibration: The camera changed from "Cam Link 4K" to "Elgato Facecam" since the last one.'
+      'Recording needs a fresh AV Calibration: The camera changed from "Iriun Webcam" to "Elgato Facecam" since the last one.'
     );
   });
 

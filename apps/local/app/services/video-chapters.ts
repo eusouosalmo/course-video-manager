@@ -1,5 +1,10 @@
 import { sortByOrder } from "@/lib/sort-by-order";
 import { formatDuration } from "@/lib/format-duration";
+import { EXPORT_FRAME_EPSILON } from "@/packages/clip-source";
+import {
+  exportedClipSecondsIn,
+  type SourceClipDuration,
+} from "@/services/export-duration-check";
 
 /**
  * The chapter list of a Video: where each Chapter starts, in whole seconds
@@ -9,7 +14,11 @@ import { formatDuration } from "@/lib/format-duration";
  * The published course.json, the "Copy YouTube chapters" button and the
  * AI writer all read it, so the three can never disagree. The rules:
  *
- * - A Chapter starts at the floored sum of the Clip durations above it.
+ * - A Chapter starts at the floored sum of what the Clips above it add to the
+ *   EXPORTED video: each Clip's span of source, plus the long Pause the export
+ *   appends to a Clip whose Pause Type is "long", in whole frames on a Video
+ *   exported Clip by Clip ({@link exportedClipSecondsIn}). So a
+ *   timestamp lands where its Chapter is in the exported file.
  * - A Chapter with no Clip time below it (the next Chapter, or the end of the
  *   Video, starts at the same second) is dropped.
  * - When the first kept Chapter does not start at 0:00, an "Intro" Chapter is
@@ -21,9 +30,16 @@ export type VideoChapter = {
   startTime: number;
 };
 
-/** One item of a Video's timeline, in timeline order. */
+/**
+ * One item of a Video's timeline, in timeline order. A Clip's
+ * `durationSeconds` is what it adds to the exported video: build them with
+ * {@link exportedClipSecondsIn}.
+ */
 export type ChapterTimelineItem =
   { kind: "clip"; durationSeconds: number } | { kind: "chapter"; name: string };
+
+const floorPastFloatNoise = (seconds: number): number =>
+  Math.floor(seconds + EXPORT_FRAME_EPSILON);
 
 /**
  * The chapter list for a timeline that is ALREADY in timeline order — the
@@ -38,11 +54,11 @@ export const buildVideoChapters = (
     if (item.kind === "clip") {
       elapsed += item.durationSeconds;
     } else {
-      raw.push({ title: item.name, startTime: Math.floor(elapsed) });
+      raw.push({ title: item.name, startTime: floorPastFloatNoise(elapsed) });
     }
   }
 
-  const totalSeconds = Math.floor(elapsed);
+  const totalSeconds = floorPastFloatNoise(elapsed);
   const kept = raw.filter((chapter, i) => {
     const next = raw[i + 1]?.startTime ?? totalSeconds;
     return chapter.startTime < next;
@@ -60,15 +76,16 @@ export const buildVideoChapters = (
  * database: each carries its `order`, and the two lists share one order.
  */
 export const buildVideoChaptersFromRows = (
-  clips: { order: string; sourceStartTime: number; sourceEndTime: number }[],
+  clips: (SourceClipDuration & { order: string })[],
   chapters: { order: string; name: string }[]
 ): VideoChapter[] => {
+  const secondsOf = exportedClipSecondsIn(clips);
   const timeline = sortByOrder([
     ...clips.map((clip) => ({
       order: clip.order,
       item: {
         kind: "clip",
-        durationSeconds: clip.sourceEndTime - clip.sourceStartTime,
+        durationSeconds: secondsOf(clip),
       } satisfies ChapterTimelineItem,
     })),
     ...chapters.map((chapter) => ({

@@ -1,5 +1,7 @@
 import { anthropic } from "@ai-sdk/anthropic";
 import { APICallError, type LanguageModel } from "ai";
+import { readEnv } from "@/packages/env";
+import { delay } from "@/packages/clock";
 
 /**
  * A scripted stand-in for Anthropic, so every way a writer turn can fail can
@@ -22,7 +24,7 @@ import { APICallError, type LanguageModel } from "ai";
  * | `slow-write`            | writes a document with Choose Screenshots, over ~40 seconds    |
  *
  * A request for structured output (the Suggestions tab's) gets
- * `FAKE_SUGGESTIONS` back as JSON, a few characters at a time, whatever the
+ * `FAKE_SUGGESTION` back as JSON, a few characters at a time, whatever the
  * scenario.
  */
 export const FAKE_WRITER_SCENARIOS = [
@@ -47,7 +49,7 @@ type StreamPart =
 
 /** The writer's model: Anthropic, or the fake when the seam is switched on. */
 export function writerLanguageModel(modelId: string): LanguageModel {
-  return process.env.CVM_FAKE_WRITER_MODEL === "1"
+  return readEnv("CVM_FAKE_WRITER_MODEL") === "1"
     ? createFakeWriterModel()
     : anthropic(modelId);
 }
@@ -88,9 +90,7 @@ export function createFakeWriterModel(
 
       const parts: StreamPart[] = [{ type: "stream-start", warnings: [] }];
       if (options.responseFormat?.type === "json") {
-        parts.push(
-          ...textParts(JSON.stringify({ suggestions: FAKE_SUGGESTIONS }), 12)
-        );
+        parts.push(...textParts(JSON.stringify({ text: FAKE_SUGGESTION }), 12));
         parts.push(finish("stop"));
         return { stream: streamOf(parts) };
       }
@@ -232,21 +232,9 @@ function textParts(text: string, chunkSize = Infinity): StreamPart[] {
   ];
 }
 
-/** The fake's three Suggestions: three paths, each with a short title. */
-export const FAKE_SUGGESTIONS = [
-  {
-    title: "Follow the plan",
-    text: "Now let's look at the **next step** in the plan.",
-  },
-  {
-    title: "Show an example",
-    text: "Let me show you an **example** of this in action.",
-  },
-  {
-    title: "Ask the viewer",
-    text: "Before we go on, **what do you think** happens here?",
-  },
-];
+/** The fake's Suggestion. */
+export const FAKE_SUGGESTION =
+  "Now let's look at the **next step** in the plan.";
 
 const SLOW_DOCUMENT = [
   "# Slow draft",
@@ -312,7 +300,7 @@ function streamOf(
     async start(controller) {
       for (const part of parts) {
         // A beat between chunks, so the browser sees a reply stream in.
-        await new Promise((resolve) => setTimeout(resolve, beatMs));
+        await delay(beatMs);
         controller.enqueue(part);
       }
       controller.close();

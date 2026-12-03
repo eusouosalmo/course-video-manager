@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/card";
 import { useEffect, useState } from "react";
 import { purgeLegacyDocumentStorage } from "@/features/article-writer/write-utils";
+import { removeRetiredStorage } from "@/lib/retired-storage";
 import { FeedbackModal } from "@/components/feedback-modal";
 import { Loader2, MessageSquarePlus } from "lucide-react";
 import { slowRequestMiddleware } from "@/services/slow-request-log.server";
@@ -45,6 +46,8 @@ import { readTldrawLicenseKey } from "@/features/diagrams/tldraw-license-key.ser
 import type { RootLoaderData } from "@/features/diagrams/use-tldraw-license-key";
 import { Effect } from "effect";
 import "./app.css";
+import { log } from "@/packages/log";
+import { after } from "@/packages/clock";
 
 // Every request, page or resource route, is timed here, once.
 export const middleware: Route.MiddlewareFunction[] = [slowRequestMiddleware];
@@ -118,6 +121,8 @@ export default function App() {
   // Sweep up writer documents left behind by the retired localStorage
   // persistence, so no stale draft can resurface over a newer saved value.
   useEffect(purgeLegacyDocumentStorage, []);
+  // And free the space taken by keys whose data moved to the database.
+  useEffect(removeRetiredStorage, []);
   // The teleprompter window is pointed at a camera lens, and the pop-out chat
   // is a presenter view on a second screen, so no app chrome belongs on them.
   const { pathname } = useLocation();
@@ -190,10 +195,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     navigator.clipboard.writeText(errorDetails.join("\n")).then(
       () => {
         setIsCopied(true);
-        setTimeout(() => setIsCopied(false), 2000);
+        after(2000, () => setIsCopied(false));
       },
       (err: unknown) => {
-        console.error("Failed to copy error to clipboard:", err);
+        log.error("Failed to copy error to clipboard:", err);
       }
     );
   };

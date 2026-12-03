@@ -25,6 +25,8 @@ import { renderThumbnailPngBase64 } from "./render-thumbnail";
 import type { PlaygroundStatus } from "./playground-status";
 import { fetchSnapshotList, type Snapshot } from "./snapshot-list";
 import { LINKED_SNAPSHOT_NOT_FOUND } from "./diagram-playground-status-messages";
+import { log } from "@/packages/log";
+import { after } from "@/packages/clock";
 
 /**
  * Straight to the store: the canvas is read-only until a head loads, and the
@@ -289,9 +291,16 @@ export function useDiagramPlaygroundReducer() {
           });
         })();
       },
-      "continue-leaving": (_state, effect) => {
-        navigate(effect.destination.to, {
-          replace: effect.destination.replace,
+      "continue-leaving": (_state, effect, dispatch) => {
+        Promise.resolve(
+          navigate(effect.destination.to, {
+            replace: effect.destination.replace,
+          })
+        ).catch(() => {
+          dispatch({
+            type: "error-reported",
+            message: "Failed to leave the diagram",
+          });
         });
       },
       "create-diagram": (_state, _effect, dispatch) => {
@@ -307,8 +316,15 @@ export function useDiagramPlaygroundReducer() {
           }
         })();
       },
-      "go-to-diagram": (_state, effect) => {
-        navigate(`/diagram-playground/${effect.diagramId}`);
+      "go-to-diagram": (_state, effect, dispatch) => {
+        Promise.resolve(
+          navigate(`/diagram-playground/${effect.diagramId}`)
+        ).catch(() => {
+          dispatch({
+            type: "error-reported",
+            message: "Failed to open the diagram",
+          });
+        });
       },
       "take-clip-snapshot": (_state, effect, dispatch) => {
         const { clipId, diagramId, diagramName } = effect;
@@ -350,11 +366,10 @@ export function useDiagramPlaygroundReducer() {
         });
       },
       "time-out-error": (_state, effect, dispatch) => {
-        const timer = setTimeout(
-          () => dispatch({ type: "error-timed-out", id: effect.id }),
-          effect.ms
+        const cancelTimer = after(effect.ms, () =>
+          dispatch({ type: "error-timed-out", id: effect.id })
         );
-        return () => clearTimeout(timer);
+        return cancelTimer;
       },
       // The store listener on the route reports the flip back as
       // `focus-mode-changed`.
@@ -383,7 +398,7 @@ export function useDiagramPlaygroundReducer() {
       // never shown: the status line is on the recorded screen.
       "enter-full-screen": () => {
         document.documentElement.requestFullscreen().catch((error) => {
-          console.warn(FULL_SCREEN_REFUSED_HINT, error);
+          log.warn(FULL_SCREEN_REFUSED_HINT, error);
         });
       },
     }

@@ -5,6 +5,8 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb } from "@/test-utils/test-db";
 import { DumpError, PG_ENV_NAMES, pgEnvFromUrl, writeDump } from "./db-dump";
+import { readEnv } from "@/packages/env";
+import { toDate, now } from "@/packages/clock";
 
 /**
  * Against the local test server only (`cvm-test-postgres`, Postgres 17). The
@@ -34,7 +36,7 @@ beforeAll(async () => {
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "cvm-dump-"));
 const mode = (file: string) => fs.statSync(file).mode & 0o777;
 
-describe.skipIf(Boolean(process.env.CVM_TEST_DATABASE_URL))("writeDump", () => {
+describe.skipIf(Boolean(readEnv("CVM_TEST_DATABASE_URL")))("writeDump", () => {
   it("writes a 0600 custom-format dump that pg_restore can read", async () => {
     const dir = path.join(tmpDir(), "cvm");
     const { file } = await writeDump({
@@ -42,7 +44,7 @@ describe.skipIf(Boolean(process.env.CVM_TEST_DATABASE_URL))("writeDump", () => {
       serverMajor: 17,
       dir,
       keep: 14,
-      now: new Date("2026-11-03T03:17:00Z"),
+      now: toDate("2026-11-03T03:17:00Z"),
       pgDump: PG_DUMP,
     });
 
@@ -71,7 +73,7 @@ describe.skipIf(Boolean(process.env.CVM_TEST_DATABASE_URL))("writeDump", () => {
       serverMajor: 17,
       dir,
       keep: 14,
-      now: new Date("2026-11-03T03:17:00Z"),
+      now: toDate("2026-11-03T03:17:00Z"),
       pgDump: PG_DUMP,
     });
 
@@ -92,7 +94,7 @@ describe.skipIf(Boolean(process.env.CVM_TEST_DATABASE_URL))("writeDump", () => {
       serverMajor: 99,
       dir,
       keep: 14,
-      now: new Date(),
+      now: now(),
       pgDump: PG_DUMP,
     }).catch((e: unknown) => e);
 
@@ -114,7 +116,7 @@ describe.skipIf(Boolean(process.env.CVM_TEST_DATABASE_URL))("writeDump", () => {
         serverMajor: 17,
         dir,
         keep: 0,
-        now: new Date("2026-11-03T03:17:00Z"),
+        now: toDate("2026-11-03T03:17:00Z"),
         pgDump: PG_DUMP,
       })
     ).rejects.toThrow("pg_dump exited with");

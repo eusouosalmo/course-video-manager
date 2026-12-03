@@ -279,8 +279,8 @@ describe("a Recording Session", () => {
       thresholdDb: -36.5,
       avCalibrationId: "calibration-1",
       devices: {
-        camera: "Cam Link 4K",
-        mic: "Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)",
+        camera: "Iriun Webcam",
+        mic: "Microfone (Wireless Microphone)",
       },
     });
     expect(windows.recorder("camera").launch.args.join(" ")).toContain(
@@ -337,7 +337,7 @@ describe("a Recording Session", () => {
     expect(await logWhenStopped).toContain("the camera's last line");
   });
 
-  it("captures as the rig proved: separate processes, one T0, the Cam Link at 29.97 to 1440p", async () => {
+  it("captures as the rig proved: separate processes, one T0, the camera at 29.97, opened at 1080p, recorded at 1440p", async () => {
     const { windows } = await recordOnce();
     const screen = windows.recorder("screen").launch;
     const writer = windows.recorder("camera");
@@ -359,7 +359,7 @@ describe("a Recording Session", () => {
 
     const at = (args: readonly string[], flag: string) =>
       args[args.indexOf(flag) + 1];
-    expect(at(camera.args, "-video_size")).toBe("3840x2160");
+    expect(at(camera.args, "-video_size")).toBe("1920x1080");
     expect(dshowFrameInterval(at(camera.args, "-framerate") ?? "")).toBe(
       CAM_LINK_FRAME_INTERVAL
     );
@@ -503,7 +503,7 @@ describe("a Recording Session", () => {
       lostFrameSpans: [{ picture: "camera", from: 4.1, to: 4.333, frames: 6 }],
     });
     camera.stderr(
-      "[dshow @ 0001] [warning] real-time buffer [Cam Link 4K] [video input] too full or near too full (101% of size: 1500000000 [rtbufsize parameter])! frame dropped!\r\n"
+      "[dshow @ 0001] [warning] real-time buffer [Iriun Webcam] [video input] too full or near too full (101% of size: 1500000000 [rtbufsize parameter])! frame dropped!\r\n"
     );
     const dshow = await client.next("frames-lost");
     expect(dshow).toMatchObject({ camera: 7, screen: 0 });
@@ -514,7 +514,7 @@ describe("a Recording Session", () => {
     });
     // The mic's buffer is not a camera frame.
     camera.stderr(
-      "[dshow @ 0002] [warning] real-time buffer [Voicemeeter Out B1] [audio input] too full or near too full (101% of size: 1500000000 [rtbufsize parameter])! frame dropped!\r\n"
+      "[dshow @ 0002] [warning] real-time buffer [Microfone (Wireless Microphone)] [audio input] too full or near too full (101% of size: 1500000000 [rtbufsize parameter])! frame dropped!\r\n"
     );
     // A 0.05 s gap in ddagrab's frames at 60 fps: 2 slots missed.
     windows

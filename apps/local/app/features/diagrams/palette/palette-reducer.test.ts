@@ -9,20 +9,26 @@ import {
   currentPage,
   paletteReducer,
   selectComponents,
+  selectRootActions,
   type ComponentSummary,
-  type DiagramHit,
   type PageKey,
 } from "./palette-reducer";
+import type { DiagramHit, DrawingHit } from "./diagram-hits";
 
 const summoned = (
   page: PageKey | null = null,
-  selection: { hasSelection?: boolean; selectedIcon?: CvmIconShape } = {}
+  selection: {
+    hasSelection?: boolean;
+    selectedIcon?: CvmIconShape;
+    hostsDiagram?: boolean;
+  } = {}
 ): paletteReducer.Action => ({
   type: "palette-summoned",
   page,
   hasSelection: selection.hasSelection ?? false,
   selectedIcon: selection.selectedIcon ?? null,
   recentIcons: [],
+  hostsDiagram: selection.hostsDiagram ?? true,
 });
 
 const row = (id: string) => {
@@ -47,7 +53,7 @@ const onComponents = () =>
     .send({ type: "components-listed", components: [box, arrow] })
     .resetExec();
 
-const hit = (diagramId: string): DiagramHit => ({
+const hit = (diagramId: string): DrawingHit => ({
   diagramId,
   snapshotId: "s1",
   diagramName: diagramId,
@@ -55,6 +61,15 @@ const hit = (diagramId: string): DiagramHit => ({
   searchText: null,
   source: "snapshot",
 });
+
+/** A past Thumbnail's drawing, found by the same diagram search. */
+const thumbnailHit: DiagramHit = {
+  source: "thumbnail-diagram",
+  thumbnailId: "t1",
+  videoId: "v1",
+  videoTitle: "Agent loops",
+  searchText: null,
+};
 
 describe("summoning", () => {
   it("always lands on the root with an empty query, whatever the last session did", () => {
@@ -372,18 +387,65 @@ describe("diagrams", () => {
     ]);
   });
 
-  it("goes to the whole hit picked, snapshot and all, and closes once there", () => {
+  it("goes to a DiagramSnapshot hit by opening its Diagram with the snapshot highlighted, never restoring it, and closes once there", () => {
     const t = tester()
       .send(summoned("diagrams"))
       .resetExec()
       .send({ type: "diagram-picked", hit: hit("auth") });
     expect(t.getState().open).toBe(true);
     expect(t.getEffects()).toEqual([
-      { type: "go-to-diagram", target: hit("auth") },
+      {
+        type: "go-to-diagram",
+        target: {
+          diagramId: "auth",
+          source: "snapshot",
+          highlightSnapshotId: "s1",
+        },
+      },
     ]);
+    // Looking at a snapshot never changes what the next Clip is filmed against.
+    expect(t.getEffects().map((e) => e.type)).not.toContain("run-root-command");
 
     t.send({ type: "went-to-diagram" });
     expect(t.getState().open).toBe(false);
+  });
+
+  it("goes to a Diagram hit's head, with nothing highlighted", () => {
+    const t = tester()
+      .send(summoned("diagrams"))
+      .resetExec()
+      .send({
+        type: "diagram-picked",
+        hit: { ...hit("auth"), snapshotId: null, source: "current" },
+      });
+    expect(t.getEffects()).toEqual([
+      {
+        type: "go-to-diagram",
+        target: {
+          diagramId: "auth",
+          source: "current",
+          highlightSnapshotId: null,
+        },
+      },
+    ]);
+  });
+
+  it("goes to a Thumbnail Diagram hit by opening its Thumbnail", () => {
+    const t = tester()
+      .send(summoned("diagrams"))
+      .send({ type: "diagrams-found", seq: 1, hits: [thumbnailHit] })
+      .resetExec()
+      .send({ type: "diagram-picked", hit: thumbnailHit });
+    expect(t.getEffects()).toEqual([
+      {
+        type: "go-to-diagram",
+        target: {
+          source: "thumbnail-diagram",
+          thumbnailId: "t1",
+          videoId: "v1",
+        },
+      },
+    ]);
   });
 
   it("renames the open diagram under its trimmed name, then closes", () => {
@@ -396,5 +458,152 @@ describe("diagrams", () => {
     expect(t.getEffects()).toEqual([
       { type: "rename-diagram", name: "Auth flow" },
     ]);
+  });
+});
+
+describe("insert diagram", () => {
+  /** On the Insert diagram page, its first search answered. */
+  const onInsertDiagram = (hits: DiagramHit[] = [hit("auth")]) =>
+    tester()
+      .send(summoned())
+      .send(row("insert-diagram"))
+      .send({ type: "diagrams-found", seq: 1, hits })
+      .resetExec();
+
+  it("sits in the Insert group, next to icons and components", () => {
+    const insert = ROOT_ACTIONS.filter((a) => a.group === "Insert").map(
+      (a) => a.label
+    );
+    expect(insert).toEqual(
+      expect.arrayContaining([
+        "Insert icon",
+        "Insert component",
+        "Insert diagram",
+      ])
+    );
+  });
+
+  it("opens the same diagram search, which searches on the way in and as you type", () => {
+    const t = tester()
+      .send(summoned())
+      .send(row("insert-diagram"))
+      .send({ type: "query-typed", query: "auth" });
+    expect(page(t)).toBe("insertDiagram");
+    expect(t.getEffects()).toEqual([
+      { type: "search-diagrams", query: "", seq: 1, delayMs: 0 },
+      { type: "search-diagrams", query: "auth", seq: 2, delayMs: 180 },
+    ]);
+  });
+
+  it("highlights the first hit when the answer arrives, so Enter right after typing acts on it", () => {
+    const second = { ...hit("auth"), snapshotId: "s2" };
+    const t = onInsertDiagram([hit("auth"), second]);
+    expect(t.getState().nav.value).toBe("s1");
+
+    // A highlight the author moved onto a hit that is still there stays put.
+    t.send({ type: "highlight-moved", value: "s2" })
+      .send({ type: "query-typed", query: "a" })
+      .send({ type: "diagrams-found", seq: 2, hits: [hit("auth"), second] });
+    expect(t.getState().nav.value).toBe("s2");
+  });
+
+  it("inserts on Enter, rather than going to the diagram, and closes once it lands", () => {
+    const t = onInsertDiagram().send({
+      type: "diagram-picked",
+      hit: hit("auth"),
+    });
+    expect(t.getState().open).toBe(true);
+
+    t.send({ type: "diagram-inserted", landed: true });
+    expect(t.getState()).toMatchObject({ open: false, working: false });
+    expect(t.getEffects()).toEqual([
+      {
+        type: "insert-diagram",
+        target: { diagramId: "auth", snapshotId: "s1", source: "snapshot" },
+      },
+      { type: "wait-for-spinner", delayMs: 150 },
+      { type: "report-success" },
+    ]);
+  });
+
+  it("inserts a Thumbnail Diagram hit's drawing on Enter, highlighted as soon as it is found", () => {
+    const t = onInsertDiagram([thumbnailHit, hit("auth")]);
+    expect(t.getState().nav.value).not.toBe(
+      onInsertDiagram([hit("auth")]).getState().nav.value
+    );
+
+    t.send({ type: "diagram-picked", hit: thumbnailHit });
+    expect(t.getEffects()[0]).toEqual({
+      type: "insert-diagram",
+      target: { source: "thumbnail-diagram", thumbnailId: "t1" },
+    });
+  });
+
+  it("ignores a second Enter while an insert is in flight, and stays up at the shape cap", () => {
+    const t = onInsertDiagram()
+      .send({ type: "diagram-picked", hit: hit("auth") })
+      .send({ type: "diagram-picked", hit: hit("auth") })
+      .send({ type: "diagram-inserted", landed: false });
+    expect(t.getState()).toMatchObject({ open: true, working: false });
+    expect(
+      t.getEffects().filter((e) => e.type === "insert-diagram")
+    ).toHaveLength(1);
+  });
+
+  it("stays up and says why when the drawing is empty or can't be fetched", () => {
+    const t = onInsertDiagram()
+      .send({ type: "diagram-picked", hit: hit("auth") })
+      .send({ type: "diagram-insert-failed", reason: "empty" })
+      .send({ type: "diagram-picked", hit: hit("auth") })
+      .send({ type: "diagram-insert-failed", reason: "request-failed" });
+    expect(t.getState()).toMatchObject({ open: true, working: false });
+    expect(t.getEffects().filter((e) => e.type === "report-error")).toEqual([
+      { type: "report-error", message: "That diagram is empty" },
+      { type: "report-error", message: "Couldn't insert that diagram" },
+    ]);
+  });
+
+  it("leaves the diagram search meaning go to", () => {
+    const t = tester()
+      .send(summoned("diagrams"))
+      .resetExec()
+      .send({ type: "diagram-picked", hit: hit("auth") });
+    expect(t.getEffects().map((e) => e.type)).toEqual(["go-to-diagram"]);
+  });
+});
+
+describe("the root list in an editor with no Diagram of its own", () => {
+  // The thumbnail editor edits a Thumbnail Diagram, which has no snapshots,
+  // no name and no tuned camera (ADR 0060).
+  const DIAGRAM_ONLY = [
+    "preserve-snapshot",
+    "restore-head",
+    "copy-contents",
+    "rename-diagram",
+    "new-diagram",
+    "recentre-diagram",
+  ];
+  const rootIds = (hostsDiagram: boolean) =>
+    selectRootActions(
+      tester().send(summoned(null, { hostsDiagram })).getState()
+    ).map((a) => a.id);
+
+  it("leaves out every action on the Diagram", () => {
+    for (const id of DIAGRAM_ONLY) expect(rootIds(false)).not.toContain(id);
+  });
+
+  it("keeps the inserts and diagram search", () => {
+    expect(rootIds(false)).toEqual(
+      expect.arrayContaining([
+        "insert-icon",
+        "insert-component",
+        "insert-diagram",
+        "go-to-diagram",
+      ])
+    );
+  });
+
+  it("the playground, which has a Diagram, still lists them all", () => {
+    expect(rootIds(true)).toEqual(expect.arrayContaining(DIAGRAM_ONLY));
   });
 });

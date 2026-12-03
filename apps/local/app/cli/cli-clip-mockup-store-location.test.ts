@@ -29,6 +29,7 @@ import {
   type WriteSeed,
 } from "./cli-write-test-harness";
 import { addArgv, updateArgv } from "./cli-clip-mockup-test-harness";
+import { readEnv } from "@/packages/env";
 
 // ===========================================================================
 // WHICH DIRECTORY A CLIP MOCKUP FRAME LANDS IN
@@ -70,8 +71,8 @@ const fixture = vi.hoisted(async () => {
   return { root, storeDir, sourceDir, envPath };
 });
 
-vi.mock("@/services/repo-env", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/repo-env")>();
+vi.mock("@/packages/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/packages/env")>();
   const { envPath } = await fixture;
 
   // EVERY door into the `.env` is redirected at the temp file, not just
@@ -116,7 +117,7 @@ let s: WriteSeed;
 let storeDir: string;
 let sourceDir: string;
 let root: string;
-const originalStore = process.env.STORAGE_ROOTS;
+const originalStore = readEnv("STORAGE_ROOTS");
 
 interface Mockup {
   id: string;
